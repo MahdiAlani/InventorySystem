@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Optional, Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from app.schemas.item import ItemRead
 
 
@@ -32,14 +32,13 @@ class LotRead(BaseModel):
     status: str
     invoice_file: Optional[str] = None
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # SCAN / CHECK-OUT
 class LotScanRequest(BaseModel):
     """
-    Body for /lots/scan – operator just scans the label.
+    Body for /lots/scan operator just scans the label.
     `qty` is optional; default 1 handles the common case of single-kit withdrawal.
     """
     barcode_payload: str
@@ -54,5 +53,4 @@ class LotScanResponse(BaseModel):
     quantity_remaining: int
     total_item_remaining: int   # remaining across all lots of that item
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)

@@ -19,9 +19,28 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 REFRESH_TOKEN_EXPIRE_DAYS = 7
 
+
+# Custom exceptions
+class AuthError(Exception):
+    """Base exception for authentication errors"""
+    pass
+
+class InvalidCredentials(AuthError):
+    """Raised when login credentials are invalid"""
+    pass
+
+class EmailAlreadyRegistered(AuthError):
+    """Raised when trying to register with an existing email"""
+    pass
+
+class InvalidToken(AuthError):
+    """Raised when token is invalid or expired"""
+    pass
+
+
 class AuthService:
-    def __init__(self, db: AsyncSession):
-        self._db = db
+    def __init__(self, db_session: AsyncSession):
+        self.db = db_session
 
     def verify_password(self, plain_password: str, hashed_password: str) -> bool:
         return pwd_context.verify(plain_password, hashed_password)
@@ -30,15 +49,12 @@ class AuthService:
         return pwd_context.hash(password)
 
     async def authenticate_user(self, email: str, password: str) -> Optional[User]:
-        result = await self._db.execute(select(User).where(User.email == email))
+        result = await self.db.execute(select(User).where(User.email == email))
         user = result.scalar_one_or_none()
         
-        # User doesn't exist
-        if not user:
-            return None
-        # Incorrect password
-        if not self.verify_password(password, user.password_hash):
-            return None
+        # User doesn't exist or incorrect password
+        if not user or not self.verify_password(password, user.password_hash):
+            raise InvalidCredentials("Incorrect email or password")
         return user
 
     def create_token(self, data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -65,12 +81,9 @@ class AuthService:
 
     async def create_user(self, user_data: UserCreate) -> User:
         # Check if user already exists
-        result = await self._db.execute(select(User).where(User.email == user_data.email))
+        result = await self.db.execute(select(User).where(User.email == user_data.email))
         if result.scalar_one_or_none():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email already registered"
-            )
+            raise EmailAlreadyRegistered("Email already registered")
 
         # Create user
         hashed_password = self.get_password_hash(user_data.password)
@@ -81,18 +94,17 @@ class AuthService:
             password_hash=hashed_password,
         )
         
-        self._db.add(db_user)
-        await self._db.commit()
-        await self._db.refresh(db_user)
+        self.db.add(db_user)
+        await self.db.commit()
+        await self.db.refresh(db_user)
         
         return db_user
 
-    def verify_token(self, token: str, token_type: str) -> Optional[int]:
+    def verify_token(self, token: str, token_type: str) -> int:
         try:
             payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
             if payload.get("type") != token_type:
-                return None
-            user_id = int(payload.get("sub"))
-            return user_id
-        except JWTError:
-            return None
+                raise InvalidToken("Invalid token type")
+            return int(payload.get("sub"))
+        except (JWTError, ValueError):
+            raise InvalidToken("Invalid token")

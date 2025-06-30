@@ -3,9 +3,9 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.responses import JSONResponse
 
-from app.db.sqlite import get_db
+from app.db.sqlite import get_db, SessionLocal
 from app.schemas.user import UserCreate, UserRead
-from app.services.auth_service import AuthService
+from app.services.auth_service import AuthService, InvalidCredentials, EmailAlreadyRegistered, InvalidToken
 from fastapi import Cookie
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -15,18 +15,25 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 REFRESH_TOKEN_KEY = "refresh_token"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 7  # 7 days
 
-# Helper function to get auth service
-async def get_auth_service(db: AsyncSession = Depends(get_db)) -> AuthService:
-    async with db as session:
-        return AuthService(session)
+
+def get_auth_service(db: AsyncSession = Depends(get_db)) -> AuthService:
+    return AuthService(db)
+
 
 @router.post("/signup", response_model=dict)
 async def signup(
     user_data: UserCreate,
-    auth_service: AuthService = Depends(get_auth_service)
+    db: AsyncSession = Depends(get_db)
 ):
     """Register a new user and return access and refresh tokens."""
-    user = await auth_service.create_user(user_data)
+    auth_service = AuthService(db)
+    try:
+        user = await auth_service.create_user(user_data)
+    except EmailAlreadyRegistered as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
     
     access_token = auth_service.create_access_token(user.id)
     refresh_token = auth_service.create_refresh_token(user.id)
@@ -54,14 +61,16 @@ async def signup(
 async def login(
     response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
-    auth_service: AuthService = Depends(get_auth_service)
+    db: AsyncSession = Depends(get_db)
 ):
     """Authenticate user and return access token and set refresh token cookie."""
-    user = await auth_service.authenticate_user(form_data.username, form_data.password)
-    if not user:
+    auth_service = AuthService(db)
+    try:
+        user = await auth_service.authenticate_user(form_data.username, form_data.password)
+    except InvalidCredentials as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
+            detail=str(e),
             headers={"WWW-Authenticate": "Bearer"},
         )
     
@@ -84,11 +93,12 @@ async def login(
         "token_type": "bearer"
     }
 
+
 @router.post("/refresh")
 async def refresh_token(
     response: Response,
     refresh_token: str = Cookie(None, alias=REFRESH_TOKEN_KEY),
-    auth_service: AuthService = Depends(get_auth_service)
+    db: AsyncSession = Depends(get_db)
 ):
     """Get a new access token using the refresh token from httpOnly cookie."""
     if not refresh_token:
@@ -97,8 +107,10 @@ async def refresh_token(
             detail="Refresh token missing",
         )
 
-    user_id = auth_service.verify_token(refresh_token, "refresh")
-    if not user_id:
+    auth_service = AuthService(db)
+    try:
+        user_id = auth_service.verify_token(refresh_token, "refresh")
+    except InvalidToken:
         response.delete_cookie(REFRESH_TOKEN_KEY)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -124,6 +136,7 @@ async def refresh_token(
         "access_token": access_token,
         "token_type": "bearer"
     }
+
 
 @router.post("/logout")
 async def logout(response: Response):

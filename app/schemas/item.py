@@ -1,5 +1,5 @@
 from typing import Optional, Annotated
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 # ---- reusable constrained types ----
 StripStr32  = Annotated[str, Field(strip_whitespace=True, max_length=32)]
@@ -35,5 +35,4 @@ class ItemRead(BaseModel):
     reorder_threshold: int
     storage_temperature: Optional[str]
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)

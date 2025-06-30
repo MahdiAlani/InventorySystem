@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from app.schemas.item import ItemRead
 from app.schemas.lot import LotRead
 from app.schemas.user import UserRead
@@ -17,5 +17,4 @@ class TransactionRead(BaseModel):
     lot: LotRead
     item: ItemRead
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)

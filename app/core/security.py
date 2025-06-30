@@ -4,9 +4,10 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import get_db 
+from app.db.sqlite import get_db 
+from app.models.enums import UserRole
 from app.models.user import User
-from app.services import AuthService
+from app.services.auth_service import AuthService
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -45,9 +46,9 @@ async def require_admin(
     current_user: Annotated[User, Depends(get_current_user)]
 ) -> None:
     """
-    Drop a 403 if the caller is not an admin.
+    Return a 403 if the caller is not an admin.
     """
-    if current_user.role != "admin":
+    if current_user.role != UserRole.admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin privileges required",

@@ -1,0 +1,31 @@
+from sqlalchemy import String, Integer, Text, ForeignKey, CheckConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, TimestampMixin, PKMixin
+
+
+class Product(Base, PKMixin, TimestampMixin):
+    __tablename__ = "products"
+
+    code:              Mapped[str]        = mapped_column(String(50), unique=True, index=True, nullable=False)
+    name:              Mapped[str]        = mapped_column(String(200), nullable=False)
+    category_id:       Mapped[int]        = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True, nullable=False)
+    supplier:          Mapped[str]        = mapped_column(String(100), index=True, nullable=False)
+    reorder_threshold: Mapped[int]        = mapped_column(Integer, nullable=False, default=0)
+    uses_per_package:  Mapped[int]        = mapped_column(Integer, nullable=False, default=1)
+    uom_id:            Mapped[int]        = mapped_column(ForeignKey("unit_of_measures.id", ondelete="RESTRICT"), nullable=False)
+    storage_temp:      Mapped[str]        = mapped_column(String(40), nullable=False)
+    description:       Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        CheckConstraint("reorder_threshold >= 0", name="item_reorder_nonneg"),
+        CheckConstraint("uses_per_package >= 1",   name="item_uses_nonneg"),
+    )
+
+    category = relationship("Category", back_populates="products")
+    uom      = relationship("UnitOfMeasure", back_populates="products")
+    lots     = relationship("Lot", back_populates="product", cascade="all, delete-orphan")
+
+    def __repr__(self) -> str:
+        return f"<Product {self.code} ({self.name})>"
+
