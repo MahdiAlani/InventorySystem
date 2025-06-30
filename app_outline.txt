@@ -1,38 +1,50 @@
-Lab Inventory
+Lab Inventory System
 1. Purpose
-Replace  spreadsheets with a management system for kits, reagents, and consumables.
-Reduce waste by enforcing first‑in‑first‑out (FIFO) lot usage and automatic expiry warnings.
+Replace spreadsheets with a management system for kits, reagents, and consumables.
+Reduce waste by enforcing first‑in‑first‑out lot usage and automatic expiry warnings.
 Save staff time with barcode check‑in/check‑out rather than manual data entry.
-Provide clear audit trails for compliance and purchasing reviews.
 2. Workflow
 Receiving Stock (Check‑In)
-Operator logs in on the lab workstation.
-Enters supplier, item code, quantity, expiration date, and uploads the supplier invoice (PDF).
-System generates a lot serial number and a barcode label.
-Label is printed and applied to the package immediately.
+User logs in.
+Check in system allows the user to search for an item, type in its lot number and quantity. If the lot already exists for that product, add to it, else create a new lot.
+System generates serial numbers for new lots and a barcode label for each item that has been checked in.
+Labels are printed and applied to each item that has been checked in by the user.
 A "check‑in" transaction is stored in the database.
 Using Stock (Check‑Out)
-Operator scans the barcode when removing an item.
-System automatically selects the oldest in‑stock lot (FIFO) and reduces its quantity.
+User logs in.
+Selects the checkout option.
+Scan the barcode when removing an item (If item has multiple parts, only checks out 1).
+System verifies that the lot is not expired or empty and from the nearest lot to expiry.
+Quantity is reduced in the database.
 Remaining quantity is displayed; if total stock falls below the item threshold, an email alert is sent to the designated person.
-Expiry Management
-Nightly task marks lots past the vendor expiration date as "expired" and sends warnings.
-Users can still override and withdraw an expired lot if the policy changes.
+“Check-out” transaction is stored in the database.
+Other Features
+Item categorization
+Items past expiration date marked as "expired" and email warnings sent.
+On shelf expiry only
+Checkout system
+Description of reason for checking in checking out
+Remove scanned items, manually enter search items, change quantity etc.
+Admin/User roles
+FOR NOW:  Daily backups for database (We can move to a cloud based database later on if needed)
+
+Optional/Future additions
+Admins can still override and withdraw an expired lot.
+Admin must approve (some?) items to be checked out.
+Uploading invoices for lots.
+Downloadable reports to view transactions, waste, etc.
 3. Hardware
-
-
-
 
 Component
 Model / Notes
 Barcode Scanner
-Honeywell handheld USB scanners (existing)
+USB barcode scanners
 Label Printer
-Printer?
+TBD – final integration depends on printer model and label size
 Server
-Windows PC that runs both the web server and the browser interface
+Local server that runs both the backend and the web interface
 
-4. Data Captured
+4. Data Captured (TBD)
 Entity
 Key Fields
 Item
@@ -42,22 +54,8 @@ Linked item, lot serial, quantity received, quantity remaining, expiration date,
 Transaction
 Timestamp, user, lot, type (check‑in / check‑out / adjust), quantity change, note
 
-5. User Roles
-Standard User: Register lots, scan items in or out.
-Admin: Same as Standard User plus ability to edit past transactions, manage item master list, and set stock thresholds.
-6. Alerts & Reporting
-Email notification when total quantity for an item drops below its threshold (one recipient for now).
-Optional monthly PDF export of current inventory for record keeping (future phase).
-7. Software Stack
-Backend: FastAPI web service with a lightweight SQL database (SQLite now, upgrade to Postgres later).
-Data Access: SQLAlchemy library so the database can be swapped with minimal code change.
+5. Software Stack
+Backend: FastAPI web service with a lightweight SQL database (SQLite now, upgrade later if needed).
 Web Interface: Browser‑based page running on the same PC. No separate desktop installer needed.
 Barcode & Labels: Python library to create Code‑128 barcodes and Windows print command to send labels to the printer.
-Email: Uses the institute SMTP server; no external cloud services required.
-10. Future Improvements
-Storage location hierarchy (freezer, shelf, box).
-Waste tracking and cost dashboards.
-Cloud deployment for multi‑site access.
-Emails to different staff members
-Automatic orders with confirmation
-
+Email: Uses the institute SMTP server; no external cloud service.

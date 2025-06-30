@@ -3,7 +3,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, PKMixin
 
 class Category(Base, PKMixin):
-    __tablename__ = "category"
+    __tablename__ = "categories"
 
     name: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
 
