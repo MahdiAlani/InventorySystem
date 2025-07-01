@@ -10,14 +10,14 @@ from app.models.enums import LotStatus
 class Lot(Base, PKMixin, TimestampMixin):
     __tablename__ = "lots"
 
-    serial:               Mapped[str]      = mapped_column(String(100), nullable=False)
-    product_id:           Mapped[int]      = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True, nullable=False)
-    location_id:          Mapped[int]      = mapped_column(ForeignKey("storage_locations.id", ondelete="RESTRICT"), index=True, nullable=False)
-    package_received:     Mapped[int]      = mapped_column(Integer, nullable=False)
-    package_remaining:    Mapped[int]      = mapped_column(Integer, nullable=False, index=True)
-    date_received:        Mapped[date]     = mapped_column(Date, nullable=False)
-    expiration_date:      Mapped[date]     = mapped_column(Date, nullable=False, index=True)
-    status:               Mapped[LotStatus]= mapped_column(Enum(LotStatus, name="lot_status"), nullable=False, default=LotStatus.stock)
+    serial:               Mapped[str]        = mapped_column(String(100), nullable=False)
+    product_id:           Mapped[int]        = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True, nullable=False)
+    location_id:          Mapped[int]        = mapped_column(ForeignKey("storage_locations.id", ondelete="RESTRICT"), index=True, nullable=False)
+    package_received:     Mapped[int]        = mapped_column(Integer, nullable=False)
+    package_remaining:    Mapped[int]        = mapped_column(Integer, nullable=False, index=True)
+    date_received:        Mapped[date]       = mapped_column(Date, nullable=False)
+    expiration_date:      Mapped[date]       = mapped_column(Date, nullable=False, index=True)
+    status:               Mapped[LotStatus]  = mapped_column(Enum(LotStatus, name="lot_status"), nullable=False, default=LotStatus.stock)
     invoice_file:         Mapped[str | None] = mapped_column(String(400))
 
     __table_args__ = (
