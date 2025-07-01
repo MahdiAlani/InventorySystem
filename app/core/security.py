@@ -2,7 +2,7 @@
 from typing import Annotated
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from app.db.sqlite import get_db 
 from app.models.enums import UserRole
@@ -12,10 +12,10 @@ from app.services.auth_service import AuthService
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
-async def get_current_user(
+def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ) -> User:
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
     """
     Validate JWT, fetch User, raise 401 on failure.
     """
@@ -31,8 +31,8 @@ async def get_current_user(
         )
 
     # 2. Load user from DB
-    user: User | None = await db.get(User, user_id)
-    if user is None or not user.is_active:       # add is_active flag if missing
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Inactive or missing user",
@@ -42,7 +42,7 @@ async def get_current_user(
     return user
 
 
-async def require_admin(
+def require_admin(
     current_user: Annotated[User, Depends(get_current_user)]
 ) -> None:
     """

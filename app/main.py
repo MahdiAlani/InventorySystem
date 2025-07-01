@@ -1,22 +1,22 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
-from app.db.sqlite import init_db as sqlite_init
+from app.db.sqlite import init_db
 from app.routers import all_routers
 import app.models  
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await sqlite_init()
+    init_db()  # sync
     yield
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="Lab Inventory API", lifespan=lifespan)
 
-    # plug in every router
-    for router in all_routers:
-        app.include_router(router)
+app = FastAPI(
+    title="Lab Inventory System",
+    description="API for managing laboratory inventory",
+    lifespan=lifespan,
+)
 
-    return app
-
-
-app = create_app()
+# Add routers
+for router in all_routers:
+    app.include_router(router)

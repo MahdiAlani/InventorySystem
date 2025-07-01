@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 from passlib.context import CryptContext
 from jose import JWTError, jwt
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 from sqlalchemy import select
 from fastapi import HTTPException, status
 
@@ -39,7 +39,7 @@ class InvalidToken(AuthError):
 
 
 class AuthService:
-    def __init__(self, db_session: AsyncSession):
+    def __init__(self, db_session: Session):
         self.db = db_session
 
     def verify_password(self, plain_password: str, hashed_password: str) -> bool:
@@ -48,9 +48,8 @@ class AuthService:
     def get_password_hash(self, password: str) -> str:
         return pwd_context.hash(password)
 
-    async def authenticate_user(self, email: str, password: str) -> Optional[User]:
-        result = await self.db.execute(select(User).where(User.email == email))
-        user = result.scalar_one_or_none()
+    def authenticate_user(self, email: str, password: str) -> Optional[User]:
+        user = self.db.query(User).filter(User.email == email).first()
         
         # User doesn't exist or incorrect password
         if not user or not self.verify_password(password, user.password_hash):
@@ -79,10 +78,10 @@ class AuthService:
             timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
         )
 
-    async def create_user(self, user_data: UserCreate) -> User:
+    def create_user(self, user_data: UserCreate) -> User:
         # Check if user already exists
-        result = await self.db.execute(select(User).where(User.email == user_data.email))
-        if result.scalar_one_or_none():
+        user = self.db.query(User).filter(User.email == user_data.email).first()
+        if user:
             raise EmailAlreadyRegistered("Email already registered")
 
         # Create user
@@ -95,8 +94,8 @@ class AuthService:
         )
         
         self.db.add(db_user)
-        await self.db.commit()
-        await self.db.refresh(db_user)
+        self.db.commit()
+        self.db.refresh(db_user)
         
         return db_user
 

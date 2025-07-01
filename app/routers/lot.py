@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.db.sqlite import get_db
 from app.models.lot import Lot, LotStatus
 from app.schemas.lot import LotCreate, LotRead, LotUpdate
 

@@ -1,9 +1,11 @@
 from .auth import router as auth_router
-from .lots import router as lots_router
+from .lot import router as lot_router
+from .product import router as product_router
 
 all_routers = [
     auth_router,
-    lots_router,
+    lot_router,
+    product_router,
 ]
 
 __all__ = ["all_routers"]
