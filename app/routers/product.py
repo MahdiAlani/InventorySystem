@@ -27,7 +27,7 @@ def create_product(product: ProductCreate, db: Session = Depends(get_db)):
 
 
 @router.get("", response_model=list[ProductRead])
-def list_products(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
+def get_products(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
     products = (
         db.query(Product)
         .order_by(Product.name)
