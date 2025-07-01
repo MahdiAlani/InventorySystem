@@ -21,7 +21,14 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 REFRESH_TOKEN_EXPIRE_DAYS = 7
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
+# Cookie settings
+REFRESH_TOKEN_KEY = "refresh_token"
+COOKIE_MAX_AGE = 60 * 60 * 24 * 7  # 7 days
+
+oauth2_scheme = OAuth2PasswordBearer(
+    tokenUrl="/auth/login",
+    auto_error=False,
+)
 
 # Password utilities
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -82,16 +89,17 @@ def get_current_user(
 ) -> User:
     """Dependency to get the current authenticated user"""
     # Verify token and get user_id
-    user_id = verify_token(token, "access")
-    
-    # Get user from database
-    user = db.get(User, user_id)
-    if user is None or not user.is_active:
+    if token is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Inactive or missing user",
+            detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    user_id = verify_token(token, "access")  # will raise if bad/expired
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="User not found")
     return user
 
 def require_admin(

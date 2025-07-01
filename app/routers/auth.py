@@ -1,3 +1,4 @@
+"""Authentication routes"""
 from fastapi import APIRouter, Depends, HTTPException, status, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -5,7 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi import Cookie
 
 from app.db.sqlite import get_db
-from app.schemas.user import UserCreate, UserRead
+from app.schemas.user import UserCreate, UserRead, Token
 from app.models.user import User
 from app.core.security import (
     verify_password,
@@ -18,22 +19,24 @@ from app.core.security import (
     COOKIE_MAX_AGE
 )
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+# Public routes (no auth required)
+router_public = APIRouter(prefix="/auth", tags=["auth"])
 
-@router.post("/signup", response_model=UserRead)
+# Protected routes (auth required)
+router_auth = APIRouter(prefix="/auth", tags=["auth"])
+
+@router_public.post("/signup", response_model=UserRead)
 def signup(
     user_data: UserCreate,
     db: Session = Depends(get_db)
 ):
-    """Register a new user and return access and refresh tokens."""
-    # Check if user exists
+    """Register a new user."""
     if db.query(User).filter(User.email == user_data.email).first():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered"
         )
     
-    # Create user
     user = User(
         email=user_data.email,
         hashed_password=get_password_hash(user_data.password),
@@ -44,42 +47,15 @@ def signup(
     db.commit()
     db.refresh(user)
     
-    # Generate tokens
-    access_token = create_access_token(user.id)
-    refresh_token = create_refresh_token(user.id)
-    
-    response = JSONResponse(
-        content={
-            "id": user.id,
-            "email": user.email,
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-            "is_active": user.is_active,
-            "is_admin": user.is_admin,
-            "access_token": access_token,
-            "token_type": "bearer"
-        }
-    )
-    response.set_cookie(
-        key=REFRESH_TOKEN_KEY,
-        value=refresh_token,
-        httponly=True,
-        secure=True,  # for HTTPS only
-        samesite="strict",  # CSRF protection
-        max_age=COOKIE_MAX_AGE,
-        path="/auth/refresh"  # Only sent to refresh endpoint
-    )
-    
-    return response
+    return user
 
-@router.post("/token")
+@router_public.post("/login", response_model=Token)
 def login(
     response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db)
 ):
-    """Authenticate user and return access token and set refresh token cookie."""
-    # Find user
+    """Authenticate user and return access token."""
     user = db.query(User).filter(User.email == form_data.username).first()
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(
@@ -88,33 +64,34 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    # Generate tokens
     access_token = create_access_token(user.id)
     refresh_token = create_refresh_token(user.id)
     
-    # Set refresh token as httpOnly cookie
     response.set_cookie(
         key=REFRESH_TOKEN_KEY,
         value=refresh_token,
         httponly=True,
-        secure=True,  # for HTTPS only
-        samesite="strict",  # CSRF protection
+        secure=True,
+        samesite="strict",
         max_age=COOKIE_MAX_AGE,
-        path="/auth/refresh"  # Only sent to refresh endpoint
+        path="/auth/refresh"
     )
     
-    return {
-        "access_token": access_token,
-        "token_type": "bearer"
-    }
+    return Token(access_token=access_token, token_type="bearer")
 
-@router.post("/refresh")
+# Protected routes below
+@router_auth.get("/me", response_model=UserRead)
+def get_me(current_user: User = Depends(get_current_user)):
+    """Get current user information."""
+    return current_user
+
+@router_auth.post("/refresh", response_model=Token)
 def refresh_token(
     response: Response,
     refresh_token: str = Cookie(None, alias=REFRESH_TOKEN_KEY),
     db: Session = Depends(get_db)
 ):
-    """Get a new access token using the refresh token from httpOnly cookie."""
+    """Get a new access token using refresh token."""
     if not refresh_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -130,11 +107,9 @@ def refresh_token(
             detail="Invalid refresh token",
         )
     
-    # Generate new tokens
     access_token = create_access_token(user_id)
     new_refresh_token = create_refresh_token(user_id)
     
-    # Update refresh token cookie
     response.set_cookie(
         key=REFRESH_TOKEN_KEY,
         value=new_refresh_token,
@@ -145,12 +120,9 @@ def refresh_token(
         path="/auth/refresh"
     )
     
-    return {
-        "access_token": access_token,
-        "token_type": "bearer"
-    }
+    return Token(access_token=access_token, token_type="bearer")
 
-@router.post("/logout")
+@router_auth.post("/logout")
 def logout(response: Response):
     """Clear the refresh token cookie."""
     response.delete_cookie(
@@ -158,8 +130,3 @@ def logout(response: Response):
         path="/auth/refresh"
     )
     return {"message": "Successfully logged out"}
-
-@router.get("/me", response_model=UserRead)
-def get_me(current_user: User = Depends(get_current_user)):
-    """Get current user information."""
-    return current_user

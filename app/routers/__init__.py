@@ -1,11 +1,21 @@
-from .auth import router as auth_router
-from .lot import router as lot_router
-from .product import router as product_router
+"""Router initialization"""
+from fastapi import APIRouter
 
-all_routers = [
-    auth_router,
-    lot_router,
-    product_router,
+from app.routers.auth import router_public as auth_public_router
+from app.routers.auth import router_auth as auth_protected_router
+from app.routers.product import router as product_router
+from app.routers.lot import router as lot_router
+
+# Public routes (no auth required)
+public_routers = [
+    auth_public_router,
 ]
 
-__all__ = ["all_routers"]
+# Protected routes (require auth)
+protected_routers = [
+    auth_protected_router,
+    product_router,
+    lot_router,
+]
+
+__all__ = ["public_routers", "protected_routers"]
