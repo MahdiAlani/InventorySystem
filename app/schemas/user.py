@@ -7,31 +7,43 @@ Create: Client provides
 Read: Client receives
 """
 
-from enum import Enum
-
-class Role(str, Enum):
-    admin = "admin"
-    staff = "staff"
+from app.models.enums import UserRole
 
 class UserBase(BaseModel):
+    """Base user schema with common attributes"""
     email: EmailStr
     first_name: str = Field(..., min_length=1, max_length=64)
     last_name: str = Field(..., min_length=1, max_length=64)
 
 class UserCreate(UserBase):
+    """Schema for creating a new user"""
     password: str = Field(..., min_length=8)
 
 class UserRead(UserBase):
+    """Schema for reading user data"""
     id: int
+    role: UserRole
     created_at: datetime
     updated_at: datetime
     model_config = ConfigDict(from_attributes=True)
 
 class UserUpdate(BaseModel):
+    """Schema for updating user data"""
     first_name: Optional[str] = Field(None, min_length=1, max_length=64)
     last_name: Optional[str] = Field(None, min_length=1, max_length=64)
     password: Optional[str] = Field(None, min_length=8)
     model_config = ConfigDict(from_attributes=True)
 
 class UserRoleUpdate(BaseModel):
-    role: Role
+    """Schema for updating user role"""
+    role: UserRole
+    model_config = ConfigDict(from_attributes=True)
+
+class Token(BaseModel):
+    """Schema for token response"""
+    access_token: str
+    token_type: str
+
+class TokenData(BaseModel):
+    """Schema for token payload"""
+    user_id: int

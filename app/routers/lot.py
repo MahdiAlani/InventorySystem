@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
@@ -27,8 +27,10 @@ def create_lot(lot: LotCreate, db: Session = Depends(get_db)):
     if existing_lot is not None:
         raise HTTPException(status_code=400, detail="Lot with this product and serial already exists")
     
-    # Create new lot
-    lot = Lot(**lot.model_dump())
+    # Create new lot with package_remaining equal to package_received
+    lot_data = lot.model_dump()
+    lot_data["package_remaining"] = lot_data["package_received"]
+    lot = Lot(**lot_data)
     db.add(lot)
 
     db.commit()
@@ -42,15 +44,19 @@ def get_lots(
     serial: str | None = None,
     status: LotStatus | None = None,
     location_id: int | None = None,
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(default=0, ge=0, le=1000000),
+    limit: int = Query(default=100, ge=1, le=1000),
     db: Session = Depends(get_db)
 ):
-    """Get lots with optional filters"""
+    """
+    Get lots with optional filters.
+    """
     query = db.query(Lot)
     
-    if product_id and serial:
-        query = query.filter_by(product_id=product_id, serial=serial)
+    if product_id:
+        query = query.filter_by(product_id=product_id)
+    if serial:
+        query = query.filter_by(serial=serial)
     if status:
         query = query.filter_by(status=status)
     if location_id:

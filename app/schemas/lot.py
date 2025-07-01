@@ -11,7 +11,6 @@ class LotBase(BaseModel):
     serial:            str = Field(..., min_length=1)
     product_id:        int
     location_id:       int
-    package_received:  int
     date_received:     date
     expiration_date:   date
     status:            LotStatus        = LotStatus.stock
@@ -20,7 +19,7 @@ class LotBase(BaseModel):
 
 class LotCreate(LotBase):
     """Schema for creating a new lot"""
-    pass
+    package_received:  int = Field(..., ge=1)
 
 
 class LotUpdate(BaseModel):
@@ -28,7 +27,7 @@ class LotUpdate(BaseModel):
     serial:            Optional[str] = Field(None, min_length=1)
     product_id:        Optional[int] = None
     location_id:       Optional[int] = None
-    package_received:  Optional[int] = None
+    package_received:  Optional[int] = Field(None, ge=1)
     package_remaining: Optional[int] = None
     date_received:     Optional[date] = None
     expiration_date:   Optional[date] = None

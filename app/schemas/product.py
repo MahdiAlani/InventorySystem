@@ -35,6 +35,5 @@ class ProductUpdate(BaseModel):
 
 class ProductRead(ProductBase):
     """Schema for reading product data"""
-    id:               int
-    package_remaining: int
-    model_config     = ConfigDict(from_attributes=True)
+    id: int
+    model_config = ConfigDict(from_attributes=True)
