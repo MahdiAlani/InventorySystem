@@ -17,7 +17,6 @@ class UserBase(BaseModel):
     email: EmailStr
     first_name: str = Field(..., min_length=1, max_length=64)
     last_name: str = Field(..., min_length=1, max_length=64)
-    role: Role
 
 class UserCreate(UserBase):
     password: str = Field(..., min_length=8)
@@ -32,5 +31,7 @@ class UserUpdate(BaseModel):
     first_name: Optional[str] = Field(None, min_length=1, max_length=64)
     last_name: Optional[str] = Field(None, min_length=1, max_length=64)
     password: Optional[str] = Field(None, min_length=8)
-    role: Optional[Role] = None
     model_config = ConfigDict(from_attributes=True)
+
+class UserRoleUpdate(BaseModel):
+    role: Role
