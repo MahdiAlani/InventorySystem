@@ -1,45 +1,61 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Response
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from fastapi.responses import JSONResponse
-
-from app.db.sqlite import get_db
-from app.schemas.user import UserCreate
-from app.services.auth_service import AuthService, InvalidCredentials, EmailAlreadyRegistered, InvalidToken
 from fastapi import Cookie
 
+from app.db.sqlite import get_db
+from app.schemas.user import UserCreate, UserRead
+from app.models.user import User
+from app.core.security import (
+    verify_password,
+    get_password_hash,
+    create_access_token,
+    create_refresh_token,
+    verify_token,
+    get_current_user,
+    REFRESH_TOKEN_KEY,
+    COOKIE_MAX_AGE
+)
+
 router = APIRouter(prefix="/auth", tags=["auth"])
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
-# Cookie settings
-REFRESH_TOKEN_KEY = "refresh_token"
-COOKIE_MAX_AGE = 60 * 60 * 24 * 7  # 7 days
-
-
-def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
-    return AuthService(db)
-
-
-@router.post("/signup", response_model=dict)
+@router.post("/signup", response_model=UserRead)
 def signup(
     user_data: UserCreate,
     db: Session = Depends(get_db)
 ):
     """Register a new user and return access and refresh tokens."""
-    auth_service = AuthService(db)
-    try:
-        user = auth_service.create_user(user_data)
-    except EmailAlreadyRegistered as e:
+    # Check if user exists
+    if db.query(User).filter(User.email == user_data.email).first():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e)
+            detail="Email already registered"
         )
     
-    access_token = auth_service.create_access_token(user.id)
-    refresh_token = auth_service.create_refresh_token(user.id)
+    # Create user
+    user = User(
+        email=user_data.email,
+        hashed_password=get_password_hash(user_data.password),
+        first_name=user_data.first_name,
+        last_name=user_data.last_name
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    
+    # Generate tokens
+    access_token = create_access_token(user.id)
+    refresh_token = create_refresh_token(user.id)
     
     response = JSONResponse(
         content={
+            "id": user.id,
+            "email": user.email,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "is_active": user.is_active,
+            "is_admin": user.is_admin,
             "access_token": access_token,
             "token_type": "bearer"
         }
@@ -56,26 +72,25 @@ def signup(
     
     return response
 
-
-@router.post("/login")
+@router.post("/token")
 def login(
     response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db)
 ):
     """Authenticate user and return access token and set refresh token cookie."""
-    auth_service = AuthService(db)
-    try:
-        user = auth_service.authenticate_user(form_data.username, form_data.password)
-    except InvalidCredentials as e:
+    # Find user
+    user = db.query(User).filter(User.email == form_data.username).first()
+    if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
+            detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    access_token = auth_service.create_access_token(user.id)
-    refresh_token = auth_service.create_refresh_token(user.id)
+    # Generate tokens
+    access_token = create_access_token(user.id)
+    refresh_token = create_refresh_token(user.id)
     
     # Set refresh token as httpOnly cookie
     response.set_cookie(
@@ -93,7 +108,6 @@ def login(
         "token_type": "bearer"
     }
 
-
 @router.post("/refresh")
 def refresh_token(
     response: Response,
@@ -107,19 +121,18 @@ def refresh_token(
             detail="Refresh token missing",
         )
 
-    auth_service = AuthService(db)
     try:
-        user_id = auth_service.verify_token(refresh_token, "refresh")
-    except InvalidToken:
-        response.delete_cookie(REFRESH_TOKEN_KEY)
+        user_id = verify_token(refresh_token, "refresh")
+    except HTTPException:
+        response.delete_cookie(REFRESH_TOKEN_KEY, path="/auth/refresh")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid refresh token",
         )
     
     # Generate new tokens
-    access_token = auth_service.create_access_token(user_id)
-    new_refresh_token = auth_service.create_refresh_token(user_id)
+    access_token = create_access_token(user_id)
+    new_refresh_token = create_refresh_token(user_id)
     
     # Update refresh token cookie
     response.set_cookie(
@@ -137,7 +150,6 @@ def refresh_token(
         "token_type": "bearer"
     }
 
-
 @router.post("/logout")
 def logout(response: Response):
     """Clear the refresh token cookie."""
@@ -146,3 +158,8 @@ def logout(response: Response):
         path="/auth/refresh"
     )
     return {"message": "Successfully logged out"}
+
+@router.get("/me", response_model=UserRead)
+def get_me(current_user: User = Depends(get_current_user)):
+    """Get current user information."""
+    return current_user

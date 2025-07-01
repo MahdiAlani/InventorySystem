@@ -1,36 +1,90 @@
-# app/dependencies/auth.py
-from typing import Annotated
+"""Security and authentication utilities"""
+from typing import Annotated, Optional
+from datetime import datetime, timedelta
+from jose import jwt, JWTError
+from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
-from app.db.sqlite import get_db 
+from app.db.sqlite import get_db
 from app.models.enums import UserRole
 from app.models.user import User
-from app.services.auth_service import AuthService
+from app.core.config import settings
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+# Configure password hashing
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
+# Configure JWT
+SECRET_KEY = settings.jwt_secret_key
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+REFRESH_TOKEN_EXPIRE_DAYS = 7
 
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
+
+# Password utilities
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """Verify a password against a hash"""
+    return pwd_context.verify(plain_password, hashed_password)
+
+def get_password_hash(password: str) -> str:
+    """Hash a password"""
+    return pwd_context.hash(password)
+
+# Token utilities
+def create_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+    """Create a JWT token"""
+    to_encode = data.copy()
+    if expires_delta:
+        expire = datetime.utcnow() + expires_delta
+    else:
+        expire = datetime.utcnow() + timedelta(minutes=15)
+    to_encode.update({"exp": expire})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+def create_access_token(user_id: int) -> str:
+    """Create an access token for a user"""
+    return create_token(
+        {"sub": str(user_id), "type": "access"},
+        timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
+
+def create_refresh_token(user_id: int) -> str:
+    """Create a refresh token for a user"""
+    return create_token(
+        {"sub": str(user_id), "type": "refresh"},
+        timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    )
+
+def verify_token(token: str, token_type: str) -> int:
+    """Verify a token and return the user ID"""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        if payload.get("type") != token_type:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token type",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return int(payload.get("sub"))
+    except (JWTError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+# Authentication dependencies
 def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
-    """
-    Validate JWT, fetch User, raise 401 on failure.
-    """
-    auth_service = AuthService(db)
-
-    # 1. Verify token and extract user_id
-    user_id = auth_service.verify_token(token, token_type="access")
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    # 2. Load user from DB
+    """Dependency to get the current authenticated user"""
+    # Verify token and get user_id
+    user_id = verify_token(token, "access")
+    
+    # Get user from database
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise HTTPException(
@@ -38,16 +92,12 @@ def get_current_user(
             detail="Inactive or missing user",
             headers={"WWW-Authenticate": "Bearer"},
         )
-
     return user
-
 
 def require_admin(
     current_user: Annotated[User, Depends(get_current_user)]
 ) -> None:
-    """
-    Return a 403 if the caller is not an admin.
-    """
+    """Dependency to require admin privileges"""
     if current_user.role != UserRole.admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
