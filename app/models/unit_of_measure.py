@@ -1,14 +1,15 @@
-from sqlalchemy import String
+from sqlalchemy import String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, PKMixin
 
 class UnitOfMeasure(Base, PKMixin):
     __tablename__ = "unit_of_measures"
 
-    code: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
     label: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    __table_args__ = (UniqueConstraint("label", name="uq_uom_label"),)
 
     products = relationship("Product", back_populates="uom")
 
     def __repr__(self) -> str:
-        return f"<UOM {self.code}>"
+        return f"<UOM {self.label}>"

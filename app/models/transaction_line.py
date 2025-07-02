@@ -1,0 +1,22 @@
+from sqlalchemy import Integer, ForeignKey, CheckConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, PKMixin
+
+
+class TransactionLine(Base, PKMixin):
+    __tablename__ = "transaction_lines"
+
+    transaction_id:   Mapped[int]     = mapped_column(ForeignKey("transactions.id", ondelete="CASCADE"), index=True, nullable=False)
+    package_id:       Mapped[int]     = mapped_column(ForeignKey("packages.id", ondelete="RESTRICT"), index=True, nullable=False)
+    quantity_change:  Mapped[int]     = mapped_column(Integer, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("quantity_change <> 0", name="txn_quantity_nonzero"),
+    )
+
+    transaction = relationship("Transaction", back_populates="transaction_lines")
+    package     = relationship("Package", back_populates="transaction_lines")
+
+    def __repr__(self) -> str:
+        return f"<TransactionLine {self.id}: {self.quantity_change} pkg={self.package_id}>"

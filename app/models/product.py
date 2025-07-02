@@ -12,14 +12,14 @@ class Product(Base, PKMixin, TimestampMixin):
     category_id:       Mapped[int]        = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True, nullable=False)
     supplier:          Mapped[str]        = mapped_column(String(100), index=True, nullable=False)
     reorder_threshold: Mapped[int]        = mapped_column(Integer, nullable=False, default=0)
-    uses_per_package:  Mapped[int]        = mapped_column(Integer, nullable=False, default=1)
+    units_per_package: Mapped[int]        = mapped_column(Integer, nullable=False, default=1)
     uom_id:            Mapped[int]        = mapped_column(ForeignKey("unit_of_measures.id", ondelete="RESTRICT"), nullable=False)
     storage_temp:      Mapped[str]        = mapped_column(String(40), nullable=False)
-    description:       Mapped[str | None] = mapped_column(Text)
+    description:       Mapped[str | None] = mapped_column(Text, nullable=False)
 
     __table_args__ = (
         CheckConstraint("reorder_threshold >= 0", name="item_reorder_nonneg"),
-        CheckConstraint("uses_per_package >= 1",   name="item_uses_nonneg"),
+        CheckConstraint("units_per_package >= 1",   name="item_uses_nonneg"),
     )
 
     category = relationship("Category", back_populates="products")
