@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import String, Integer, Date, ForeignKey, CheckConstraint, Index
+from sqlalchemy import String, Integer, Date, ForeignKey, CheckConstraint, Index, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, PKMixin

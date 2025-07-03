@@ -1,20 +1,28 @@
-from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, ConfigDict
-from app.schemas.item import ItemRead
-from app.schemas.lot import LotRead
-from app.schemas.user import UserRead
+from pydantic import BaseModel, Field, ConfigDict
+from app.models.enums import TxType
 
 
-# ---------- read ----------
-class TransactionRead(BaseModel):
+class TransactionBase(BaseModel):
+    """Base schema for Transaction with common attributes"""
+    type:              TxType
+    user_id:           int
+    note:              Optional[str] = None
+
+
+class TransactionCreate(TransactionBase):
+    """Schema for creating a new transaction"""
+    pass
+
+
+class TransactionUpdate(BaseModel):
+    """Schema for updating an existing transaction"""
+    type:              Optional[TxType] = None
+    user_id:           Optional[int] = None
+    note:              Optional[str] = None
+
+
+class TransactionRead(TransactionBase):
+    """Schema for reading transaction data"""
     id: int
-    timestamp: datetime
-    transaction_type: str                       # check_in, check_out, adjust
-    quantity_change: int
-
-    user: Optional[UserRead]
-    lot: LotRead
-    item: ItemRead
-
     model_config = ConfigDict(from_attributes=True)

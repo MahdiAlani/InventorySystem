@@ -13,7 +13,7 @@ class Transaction(Base, PKMixin, TimestampMixin):
     note:              Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
-        Index("ix_transaction_created_at", "created_at")
+        Index("ix_transaction_created_at", "created_at"),
     )
 
     user = relationship("User", back_populates="transactions")

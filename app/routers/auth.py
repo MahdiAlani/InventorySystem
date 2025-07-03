@@ -16,7 +16,7 @@ from app.core.security import (
     verify_token,
     get_current_user,
     REFRESH_TOKEN_KEY,
-    COOKIE_MAX_AGE
+    COOKIE_MAX_AGE,
 )
 
 # Public routes (no auth required)
@@ -37,11 +37,16 @@ def signup(
             detail="Email already registered"
         )
     
+    # Store hashed password and map fields correctly
+    user_dict = user_data.model_dump()
+    password_plain = user_dict.pop("password")  # Remove plain password
+
     user = User(
-        email=user_data.email,
-        hashed_password=get_password_hash(user_data.password),
-        first_name=user_data.first_name,
-        last_name=user_data.last_name
+        email=user_dict["email"],
+        first_name=user_dict["first_name"],
+        last_name=user_dict["last_name"],
+        role=user_dict.get("role"),
+        password_hash=get_password_hash(password_plain),
     )
     db.add(user)
     db.commit()
@@ -57,7 +62,7 @@ def login(
 ):
     """Authenticate user and return access token."""
     user = db.query(User).filter(User.email == form_data.username).first()
-    if not user or not verify_password(form_data.password, user.hashed_password):
+    if not user or not verify_password(form_data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -71,7 +76,7 @@ def login(
         key=REFRESH_TOKEN_KEY,
         value=refresh_token,
         httponly=True,
-        secure=True,
+        secure=False, # TODO: Change to True in production
         samesite="strict",
         max_age=COOKIE_MAX_AGE,
         path="/auth/refresh"
@@ -114,7 +119,7 @@ def refresh_token(
         key=REFRESH_TOKEN_KEY,
         value=new_refresh_token,
         httponly=True,
-        secure=True,
+        secure=False, # TODO: Change to True in production
         samesite="strict",
         max_age=COOKIE_MAX_AGE,
         path="/auth/refresh"

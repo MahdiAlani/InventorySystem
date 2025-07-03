@@ -7,8 +7,8 @@ from app.models.base import Base, TimestampMixin, PKMixin
 class Product(Base, PKMixin, TimestampMixin):
     __tablename__ = "products"
 
-    code:              Mapped[str]        = mapped_column(String(50), unique=True, index=True, nullable=False)
     name:              Mapped[str]        = mapped_column(String(200), nullable=False)
+    ref:               Mapped[str]        = mapped_column(String(100), nullable=False)
     category_id:       Mapped[int]        = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True, nullable=False)
     supplier:          Mapped[str]        = mapped_column(String(100), index=True, nullable=False)
     reorder_threshold: Mapped[int]        = mapped_column(Integer, nullable=False, default=0)
@@ -27,5 +27,5 @@ class Product(Base, PKMixin, TimestampMixin):
     lots     = relationship("Lot", back_populates="product", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
-        return f"<Product {self.code} ({self.name})>"
+        return f"<Product {self.name}>"
 

@@ -18,6 +18,7 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     """Schema for creating a new user"""
     password: str = Field(..., min_length=8)
+    role: UserRole = Field(default=UserRole.user)
 
 class UserRead(UserBase):
     """Schema for reading user data"""
@@ -29,14 +30,19 @@ class UserRead(UserBase):
 
 class UserUpdate(BaseModel):
     """Schema for updating user data"""
+    email: Optional[EmailStr] = None
     first_name: Optional[str] = Field(None, min_length=1, max_length=64)
     last_name: Optional[str] = Field(None, min_length=1, max_length=64)
-    password: Optional[str] = Field(None, min_length=8)
     model_config = ConfigDict(from_attributes=True)
 
 class UserRoleUpdate(BaseModel):
     """Schema for updating user role"""
     role: UserRole
+    model_config = ConfigDict(from_attributes=True)
+
+class UserPasswordUpdate(BaseModel):
+    """Schema for updating user password"""
+    password: str = Field(..., min_length=8)
     model_config = ConfigDict(from_attributes=True)
 
 class Token(BaseModel):

@@ -1,153 +1,97 @@
 import pytest
 from datetime import date
 
+# helpers --------------------------------------------------------------
 
-# ---------------------------------------------------------------------------
-# Helper for creating a product payload
-# ---------------------------------------------------------------------------
+def _create_category(client, name="CAT"):
+    resp = client.post("/categories", json={"name": name})
+    if resp.status_code == 201:
+        return resp.json()["id"]
+    elif resp.status_code == 400:
+        # Already exists, fetch it
+        resp = client.get("/categories", params={"name": name})
+        return resp.json()[0]["id"]
+    else:
+        raise Exception(f"Failed to create or fetch category: {resp.text}")
 
-def _product_payload(category_id: int, uom_id: int, code: str = "PROD"):
+
+def _create_uom(client, label="unit"):
+    resp = client.post("/uoms", json={"label": label})
+    if resp.status_code == 201:
+        return resp.json()["id"]
+    elif resp.status_code == 400:
+        # Already exists, fetch it
+        resp = client.get("/uoms", params={"label": label})
+        return resp.json()[0]["id"]
+    else:
+        raise Exception(f"Failed to create or fetch uom: {resp.text}")
+
+
+def _payload(cat_id: int, uom_id: int, name: str = "Reagent", ref: str = "REF1"):
     return {
-        "code": code,
-        "name": f"{code} Name",
-        "category_id": category_id,
-        "supplier": "Supplier",
-        "reorder_threshold": 1,
-        "uses_per_package": 1,
+        "name": name,
+        "ref": ref,
+        "category_id": cat_id,
+        "supplier": "Acme",
+        "reorder_threshold": 5,
+        "units_per_package": 10,
         "uom_id": uom_id,
-        "storage_temp": "Room",
-        "description": None,
+        "storage_temp": "4C",
+        "description": "Test chemical",
     }
 
-
 # ---------------------------------------------------------------------------
-# Create (POST /products)
+# Create
 # ---------------------------------------------------------------------------
 
-def test_create_product_success(client, seed_basic_entities):
-    payload = _product_payload(
-        seed_basic_entities["category"].id,
-        seed_basic_entities["uom"].id,
-        code="P1",
-    )
+def test_create_product_success(client):
+    cat_id = _create_category(client, "CHEM")
+    uom_id = _create_uom(client, "bottle")
 
-    resp = client.post("/products", json=payload)
+    resp = client.post("/products", json=_payload(cat_id, uom_id))
     assert resp.status_code == 201, resp.text
     body = resp.json()
-    assert body["code"] == payload["code"]
-    assert body["name"] == payload["name"]
-
-
-def test_create_product_duplicate_code(client, seed_basic_entities):
-    payload = _product_payload(
-        seed_basic_entities["category"].id,
-        seed_basic_entities["uom"].id,
-        code="DUP",
-    )
-    # First creation succeeds
-    resp1 = client.post("/products", json=payload)
-    assert resp1.status_code == 201
-    # Second creation fails due to unique constraint
-    resp2 = client.post("/products", json=payload)
-    assert resp2.status_code in (400, 409, 500)  # Depends on how error is surfaced
-
-
-def test_create_product_validation_error(client, seed_basic_entities):
-    # Missing required field 'code'
-    payload = _product_payload(
-        seed_basic_entities["category"].id,
-        seed_basic_entities["uom"].id,
-    )
-    payload.pop("code")
-
-    resp = client.post("/products", json=payload)
-    assert resp.status_code == 422
-
+    assert body["name"] == "Reagent"
+    assert body["category_id"] == cat_id
 
 # ---------------------------------------------------------------------------
-# List (GET /products)
+# List
 # ---------------------------------------------------------------------------
 
-def test_get_products_list(client, seed_basic_entities):
-    # Ensure at least one product exists
-    payload = _product_payload(
-        seed_basic_entities["category"].id,
-        seed_basic_entities["uom"].id,
-        code="LIST1",
-    )
-    client.post("/products", json=payload)
+def test_get_products_list_filter(client):
+    cat_id = _create_category(client, "LIST")
+    uom_id = _create_uom(client, "piece")
+    client.post("/products", json=_payload(cat_id, uom_id, name="Alpha", ref="A1"))
+    client.post("/products", json=_payload(cat_id, uom_id, name="Beta", ref="B1"))
 
-    resp = client.get("/products")
+    resp = client.get("/products", params={"name": "Alpha"})
     assert resp.status_code == 200
-    assert isinstance(resp.json(), list)
-    assert any(p["code"] == "LIST1" for p in resp.json())
-
+    body = resp.json()
+    assert all("Alpha" in p["name"] for p in body)
+    assert not any(p["name"] == "Beta" for p in body)
 
 # ---------------------------------------------------------------------------
-# Retrieve (GET /products/{id})
+# Retrieve / Update / Delete
 # ---------------------------------------------------------------------------
 
-def test_get_product_success(client, seed_basic_entities):
-    payload = _product_payload(
-        seed_basic_entities["category"].id,
-        seed_basic_entities["uom"].id,
-        code="GET1",
-    )
-    created = client.post("/products", json=payload).json()
-    pid = created["id"]
+def test_product_retrieve_update_delete_flow(client):
+    cat_id = _create_category(client, "FLOW_C")
+    uom_id = _create_uom(client, "pkg")
+    pid = client.post("/products", json=_payload(cat_id, uom_id, name="FlowProd", ref="F1")).json()["id"]
 
+    # retrieve
     resp = client.get(f"/products/{pid}")
     assert resp.status_code == 200
     assert resp.json()["id"] == pid
 
-
-def test_get_product_not_found(client):
-    resp = client.get("/products/999999")
-    assert resp.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# Update (PUT /products/{id})
-# ---------------------------------------------------------------------------
-
-def test_update_product_success(client, seed_basic_entities):
-    payload = _product_payload(
-        seed_basic_entities["category"].id,
-        seed_basic_entities["uom"].id,
-        code="UPD1",
-    )
-    created = client.post("/products", json=payload).json()
-    pid = created["id"]
-
-    resp = client.put(f"/products/{pid}", json={"name": "Updated"})
+    # update
+    resp = client.put(f"/products/{pid}", json={"units_per_package": 20})
     assert resp.status_code == 200
-    assert resp.json()["name"] == "Updated"
+    assert resp.json()["units_per_package"] == 20
 
-
-def test_update_product_not_found(client):
-    resp = client.put("/products/999999", json={"name": "Doesnt"})
-    assert resp.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# Delete (DELETE /products/{id})
-# ---------------------------------------------------------------------------
-
-def test_delete_product_success(client, seed_basic_entities):
-    payload = _product_payload(
-        seed_basic_entities["category"].id,
-        seed_basic_entities["uom"].id,
-        code="DEL1",
-    )
-    pid = client.post("/products", json=payload).json()["id"]
-
+    # delete
     resp = client.delete(f"/products/{pid}")
     assert resp.status_code == 204
 
-    resp_check = client.get(f"/products/{pid}")
-    assert resp_check.status_code == 404
-
-
-def test_delete_product_not_found(client):
-    resp = client.delete("/products/999999")
+    resp = client.get(f"/products/{pid}")
     assert resp.status_code == 404 

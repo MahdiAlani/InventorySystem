@@ -1,0 +1,37 @@
+from typing import Optional
+from pydantic import BaseModel, Field, ConfigDict
+from app.models.enums import PackageStatus
+from datetime import datetime
+
+
+class PackageBase(BaseModel):
+    """Base schema for Package with common attributes"""
+    code:              str = Field(..., min_length=1)
+    units_remaining:   int
+    lot_id:            int
+    storage_location_id: int
+    status:            PackageStatus
+    reserved_by_id:    Optional[int] = None
+    reserved_at:       Optional[datetime] = None
+
+
+class PackageCreate(PackageBase):
+    """Schema for creating a new package"""
+    pass
+
+
+class PackageUpdate(BaseModel):
+    """Schema for updating an existing package"""
+    code:              Optional[str] = Field(None, min_length=1)
+    units_remaining:   Optional[int] = None
+    lot_id:            Optional[int] = None
+    storage_location_id: Optional[int] = None
+    status:            Optional[PackageStatus] = None
+    reserved_by_id:    Optional[int] = None
+    reserved_at:       Optional[datetime] = None
+
+
+class PackageRead(PackageBase):
+    """Schema for reading package data"""
+    id: int
+    model_config = ConfigDict(from_attributes=True)
