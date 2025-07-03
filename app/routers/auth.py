@@ -31,6 +31,8 @@ def signup(
     db: Session = Depends(get_db)
 ):
     """Register a new user."""
+
+    # Check if the user already exists
     if db.query(User).filter(User.email == user_data.email).first():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

@@ -5,6 +5,8 @@ from sqlalchemy.exc import IntegrityError
 from app.db.sqlite import get_db
 from app.models.product import Product
 from app.schemas.product import ProductCreate, ProductRead, ProductUpdate
+from app.models.category import Category
+from app.models.unit_of_measure import UnitOfMeasure
 
 router = APIRouter(prefix="/products", tags=["products"])
 
@@ -30,6 +32,21 @@ def list_products(
 @router.post("", response_model=ProductRead, status_code=status.HTTP_201_CREATED)
 def create_product(data: ProductCreate, db: Session = Depends(get_db)):
     """Create a new product."""
+
+    # Check if the category exists
+    category = db.get(Category, data.category_id)
+    if not category:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
+
+    # Check if the uom exists
+    uom = db.get(UnitOfMeasure, data.uom_id)
+    if not uom:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="UOM not found")
+
+    # Check if the product already exists
+    if db.get(Product, data.name):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Product already exists")
+
     product = Product(**data.model_dump())
     db.add(product)
     try:
@@ -59,6 +76,23 @@ def update_product(product_id: int, data: ProductUpdate, db: Session = Depends(g
     product = db.get(Product, product_id)
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+
+    # Check if the category exists
+    if data.category_id:
+        category = db.get(Category, data.category_id)
+        if not category:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
+    
+    # Check if the uom exists
+    if data.uom_id:
+        uom = db.get(UnitOfMeasure, data.uom_id)
+        if not uom:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="UOM not found")
+
+    # Check if the product already exists
+    if data.name:
+        if db.get(Product, data.name):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Product already exists")
 
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(product, field, value)

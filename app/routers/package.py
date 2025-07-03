@@ -5,6 +5,8 @@ from sqlalchemy.exc import IntegrityError
 from app.db.sqlite import get_db
 from app.models.package import Package
 from app.schemas.package import PackageCreate, PackageRead, PackageUpdate
+from app.models.lot import Lot
+from app.models.storage_location import StorageLocation
 
 router = APIRouter(prefix="/packages", tags=["packages"])
 
@@ -32,6 +34,22 @@ def list_packages(
 
 @router.post("", response_model=PackageRead, status_code=status.HTTP_201_CREATED)
 def create_package(data: PackageCreate, db: Session = Depends(get_db)):
+    """Create a new package."""
+
+    # Check if the lot exists
+    lot = db.get(Lot, data.lot_id)
+    if not lot:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lot not found")
+
+    # Check if the storage location exists
+    storage_location = db.get(StorageLocation, data.storage_location_id)
+    if not storage_location:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage location not found")
+
+    # Check if the package already exists
+    if db.get(Package, data.code):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Package already exists")
+
     pkg = Package(**data.model_dump())
     db.add(pkg)
     try:
@@ -56,6 +74,23 @@ def update_package(package_id: int, data: PackageUpdate, db: Session = Depends(g
     pkg = db.get(Package, package_id)
     if not pkg:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Package not found")
+
+    # Check if the lot exists
+    if data.lot_id:
+        lot = db.get(Lot, data.lot_id)
+        if not lot:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lot not found")
+
+    # Check if the storage location exists
+    if data.storage_location_id:
+        storage_location = db.get(StorageLocation, data.storage_location_id)
+        if not storage_location:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage location not found")
+
+    # Check if the package already exists
+    if data.code:
+        if db.get(Package, data.code):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Package already exists")
 
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(pkg, field, value)

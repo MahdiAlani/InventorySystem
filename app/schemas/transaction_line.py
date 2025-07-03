@@ -1,7 +1,5 @@
 from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict
-from app.schemas.package import PackageRead
-from app.schemas.transaction import TransactionRead
 
 
 class TransactionLineBase(BaseModel):

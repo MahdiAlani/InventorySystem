@@ -38,6 +38,11 @@ def list_locations(
 @router.post("", response_model=StorageLocationRead, status_code=status.HTTP_201_CREATED)
 def create_location(data: StorageLocationCreate, db: Session = Depends(get_db)):
     """Create a new storage location."""
+
+    # Check if the location already exists
+    if db.get(StorageLocation, data.name):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Storage location already exists")
+
     location = StorageLocation(**data.model_dump())
     db.add(location)
     try:
@@ -67,6 +72,11 @@ def update_location(location_id: int, data: StorageLocationUpdate, db: Session =
     location = db.get(StorageLocation, location_id)
     if not location:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage location not found")
+
+    # Check if the location already exists
+    if data.name:
+        if db.get(StorageLocation, data.name):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Storage location already exists")
 
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(location, field, value)

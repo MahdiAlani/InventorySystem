@@ -1,10 +1,10 @@
 from sqlalchemy import Integer, ForeignKey, CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, PKMixin
+from app.models.base import Base, PKMixin, TimestampMixin
 
 
-class TransactionLine(Base, PKMixin):
+class TransactionLine(Base, PKMixin, TimestampMixin):
     __tablename__ = "transaction_lines"
 
     transaction_id:   Mapped[int]     = mapped_column(ForeignKey("transactions.id", ondelete="CASCADE"), index=True, nullable=False)
