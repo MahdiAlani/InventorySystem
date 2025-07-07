@@ -8,7 +8,7 @@ class CheckInLine(BaseModel):
     product_id:    int   = Field(..., gt=0)
     lot_number:    str   = Field(..., min_length=1, max_length=50)
     quantity:      int   = Field(..., gt=0)
-    storage_location_id: int
+    storage_location_id: int = Field(..., gt=0)
     expiration:    date
 
 class CheckInBatch(BaseModel):

@@ -10,6 +10,12 @@ class TxType(str, Enum):
     check_out = "check_out"
     adjust    = "adjust"
 
+class TransactionStatus(str, Enum):
+    pending = "pending"
+    completed = "completed"
+    cancelled = "cancelled"
+    timeout   = "timeout"
+
 class PackageStatus(str, Enum):
     stock   = "stock"
     expired = "expired"

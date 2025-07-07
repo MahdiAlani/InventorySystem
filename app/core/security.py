@@ -30,6 +30,10 @@ oauth2_scheme = OAuth2PasswordBearer(
     auto_error=False,
 )
 
+class NotFoundError(Exception):
+    """Raise a not found error"""
+    pass
+
 # Password utilities
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against a hash"""

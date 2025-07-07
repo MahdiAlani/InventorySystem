@@ -1,9 +1,10 @@
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.db.sqlite import get_db
-from app.models.lot import Lot, StorageLocation
+from app.models.lot import Lot
 from app.schemas.lot import LotCreate, LotUpdate
 from app.models.product import Product
+from app.models.storage_location import StorageLocation
 from sqlalchemy.exc import IntegrityError
 
 def list_lots(

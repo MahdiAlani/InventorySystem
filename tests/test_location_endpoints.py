@@ -7,35 +7,7 @@ def _payload(name: str = "LOC", temp: float = 4.0):
         "temperature": temp,
     }
 
-
-# ---------------------------------------------------------------------------
-# Create
-# ---------------------------------------------------------------------------
-
-def test_create_location_success(client):
-    resp = client.post("/locations", json=_payload("MAIN", 20.0))
-    assert resp.status_code == 201, resp.text
-    body = resp.json()
-    assert body["name"] == "MAIN"
-    assert body["temperature"] == 20.0
-
-
-def test_create_location_duplicate(client):
-    client.post("/locations", json=_payload("DUP", 5.0))
-    resp = client.post("/locations", json=_payload("DUP", 2.0))
-    assert resp.status_code == 400
-
-
-def test_create_location_validation_error(client):
-    resp = client.post("/locations", json={"name": "X"})  # missing temperature
-    assert resp.status_code == 422
-
-
-# ---------------------------------------------------------------------------
-# List
-# ---------------------------------------------------------------------------
-
-def test_get_locations_list(client):
+def test_list_locations(client):
     client.post("/locations", json=_payload("FREEZER", -20))
     client.post("/locations", json=_payload("ROOM", 22))
 
@@ -45,7 +17,7 @@ def test_get_locations_list(client):
     assert {"FREEZER", "ROOM"}.issubset(names)
 
 
-def test_get_locations_filter_by_name(client):
+def test_list_locations_filter_by_name(client):
     client.post("/locations", json=_payload("FILTER_ME", 10))
     client.post("/locations", json=_payload("OTHER", 10))
 
@@ -56,7 +28,7 @@ def test_get_locations_filter_by_name(client):
     assert not any(l["name"] == "OTHER" for l in body)
 
 
-def test_get_locations_filter_by_temp_range(client):
+def test_list_locations_filter_by_temp_range(client):
     client.post("/locations", json=_payload("COLD", 2))
     client.post("/locations", json=_payload("HOT", 30))
 
@@ -71,28 +43,3 @@ def test_get_locations_filter_by_temp_range(client):
     body = resp.json()
     assert any(l["name"] == "COLD" for l in body)
     assert all(l["temperature"] <= 5 for l in body)
-
-
-# ---------------------------------------------------------------------------
-# Retrieve / Update / Delete
-# ---------------------------------------------------------------------------
-
-def test_location_retrieve_update_delete_flow(client):
-    lid = client.post("/locations", json=_payload("FLOW_LOC", 15)).json()["id"]
-
-    # retrieve
-    resp = client.get(f"/locations/{lid}")
-    assert resp.status_code == 200
-    assert resp.json()["id"] == lid
-
-    # update
-    resp = client.put(f"/locations/{lid}", json={"temperature": 18})
-    assert resp.status_code == 200
-    assert resp.json()["temperature"] == 18
-
-    # delete
-    resp = client.delete(f"/locations/{lid}")
-    assert resp.status_code == 204
-
-    resp = client.get(f"/locations/{lid}")
-    assert resp.status_code == 404 

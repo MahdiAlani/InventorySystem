@@ -10,10 +10,10 @@ router = APIRouter(prefix="/packages", tags=["packages"])
 # List packages
 @router.get("", response_model=list[PackageRead])
 def list_packages(
-    code: str | None = None,
+    barcode: str | None = None,
     status: str | None = None,
     lot_id: int | None = None,
     storage_location_id: int | None = None,
     db: Session = Depends(get_db),
 ):
-    return list_packages(code, status, lot_id, storage_location_id, db)
+    return list_packages(barcode, status, lot_id, storage_location_id, db)

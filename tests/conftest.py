@@ -68,4 +68,27 @@ app.dependency_overrides[get_current_user] = _override_get_current_user
 def client():
     """A TestClient that uses the overridden dependencies."""
     with TestClient(app) as c:
-        yield c 
+        yield c
+
+
+@pytest.fixture()
+def db():
+    """Get a fresh database session."""
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+@pytest.fixture()
+def test_user2():
+    """A second test user for multi-user scenarios."""
+    return User(
+        id=2,
+        email="user2@example.com",
+        first_name="Test",
+        last_name="User2",
+        password_hash="not_used",
+        token="test_token_2",  # Simulated token
+    ) 

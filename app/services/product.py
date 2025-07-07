@@ -7,7 +7,7 @@ from app.models.category import Category
 from app.models.unit_of_measure import UnitOfMeasure
 from sqlalchemy.exc import IntegrityError
 
-def list_products(
+def list_products_service(
     name: str | None = None,
     supplier: str | None = None,
     category_id: int | None = None,
@@ -23,7 +23,7 @@ def list_products(
         query = query.filter(Product.category_id == category_id)
     return query.order_by(Product.name).all()
 
-def create_product(data: ProductCreate, db: Session = Depends(get_db)):
+def create_product_service(data: ProductCreate, db: Session = Depends(get_db)):
     """Create a new product."""
 
     # Check if the category exists
@@ -53,7 +53,7 @@ def create_product(data: ProductCreate, db: Session = Depends(get_db)):
         )
     return product
 
-def update_product(product_id: int, data: ProductUpdate, db: Session = Depends(get_db)):
+def update_product_service(product_id: int, data: ProductUpdate, db: Session = Depends(get_db)):
     """Update a product."""
     product = db.get(Product, product_id)
     if not product:

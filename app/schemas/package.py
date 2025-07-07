@@ -6,7 +6,8 @@ from datetime import datetime
 
 class PackageBase(BaseModel):
     """Base schema for Package with common attributes"""
-    code:              str = Field(..., min_length=1)
+    barcode:           str = Field(..., min_length=1)
+    seq:               int
     units_remaining:   int
     lot_id:            int
     storage_location_id: int
@@ -22,7 +23,8 @@ class PackageCreate(PackageBase):
 
 class PackageUpdate(BaseModel):
     """Schema for updating an existing package"""
-    code:              Optional[str] = Field(None, min_length=1)
+    barcode:           Optional[str] = Field(None, min_length=1)
+    seq:               Optional[int] = None
     units_remaining:   Optional[int] = None
     lot_id:            Optional[int] = None
     storage_location_id: Optional[int] = None

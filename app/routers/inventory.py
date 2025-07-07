@@ -1,16 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.db.sqlite import get_db
-from app.services.lots import create_lot, list_lots
-from app.models.lot import Lot
-from app.models.product import Product
-from app.schemas.lot import LotCreate
 from app.models.user import User
-from app.core.security import get_current_user
-from app.services.transactions import create_transaction
-from app.schemas.transaction import TransactionCreate
+from app.core.security import get_current_user, NotFoundError
 from app.schemas.check_in import CheckInBatch, CheckInResponse
-from app.services.inventory import receive_batch
+from app.schemas.check_out import (
+    CheckoutRequest,
+    CheckoutPreviewResponse,
+    CheckoutConfirmRequest,
+    CheckoutConfirmResponse,
+)
+from app.services.inventory import receive_batch, prepare_checkout, finalize_checkout
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 
@@ -34,17 +34,67 @@ def check_in(
     try:
         batch = receive_batch(db, user, payload)
         return CheckInResponse(batch_id=batch.id)
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
     except ValueError as e:
-        raise HTTPException(400, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
 
 
-# Check out
-@router.post("/checkout")
-def check_out(
-    package_id: int,
-    quantity: int,
-    location_id: int,
-    user_id: int,
+# Check out preview – reserve stock
+@router.post(
+    "/checkout/preview",
+    response_model=CheckoutPreviewResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def checkout_preview(
+    payload: CheckoutRequest,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
-    pass
+    try:
+        tx, picked = prepare_checkout(db, user, payload)
+        packages_resp = [
+            {
+                "package_id": pkg.id,
+                "barcode": pkg.barcode,
+                "lot_id": pkg.lot_id,
+                "units_to_pick": units,
+            }
+            for pkg, units in picked
+        ]
+        return CheckoutPreviewResponse(checkout_id=tx.id, packages=packages_resp)
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+
+
+# Check out confirm – finalize transaction
+@router.post(
+    "/checkout/confirm",
+    response_model=CheckoutConfirmResponse,
+)
+def checkout_confirm(
+    payload: CheckoutConfirmRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        tx = finalize_checkout(db, user, payload)
+        return CheckoutConfirmResponse(transaction_id=tx.id)
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

@@ -1,45 +1,6 @@
 import pytest
 from datetime import date
 
-# helpers --------------------------------------------------------------
-
-def _create_category(client, name="CAT"):
-    resp = client.post("/categories", json={"name": name})
-    if resp.status_code == 201:
-        return resp.json()["id"]
-    elif resp.status_code == 400:
-        # Already exists, fetch it
-        resp = client.get("/categories", params={"name": name})
-        return resp.json()[0]["id"]
-    else:
-        raise Exception(f"Failed to create or fetch category: {resp.text}")
-
-
-def _create_uom(client, label="unit"):
-    resp = client.post("/uoms", json={"label": label})
-    if resp.status_code == 201:
-        return resp.json()["id"]
-    elif resp.status_code == 400:
-        # Already exists, fetch it
-        resp = client.get("/uoms", params={"label": label})
-        return resp.json()[0]["id"]
-    else:
-        raise Exception(f"Failed to create or fetch uom: {resp.text}")
-
-
-def _payload(cat_id: int, uom_id: int, name: str = "Reagent", ref: str = "REF1"):
-    return {
-        "name": name,
-        "ref": ref,
-        "category_id": cat_id,
-        "supplier": "Acme",
-        "reorder_threshold": 5,
-        "units_per_package": 10,
-        "uom_id": uom_id,
-        "storage_temp": "4C",
-        "description": "Test chemical",
-    }
-
 # ---------------------------------------------------------------------------
 # Create
 # ---------------------------------------------------------------------------

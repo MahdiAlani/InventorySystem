@@ -1,6 +1,6 @@
 from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict
-from app.models.enums import TxType
+from app.models.enums import TxType, TransactionStatus
 
 
 class TransactionBase(BaseModel):
@@ -8,6 +8,7 @@ class TransactionBase(BaseModel):
     type:              TxType
     user_id:           int
     note:              Optional[str] = None
+    status:            TransactionStatus
 
 
 class TransactionCreate(TransactionBase):
@@ -20,7 +21,7 @@ class TransactionUpdate(BaseModel):
     type:              Optional[TxType] = None
     user_id:           Optional[int] = None
     note:              Optional[str] = None
-
+    status:            Optional[TransactionStatus] = TransactionStatus.pending
 
 class TransactionRead(TransactionBase):
     """Schema for reading transaction data"""

@@ -1,0 +1,242 @@
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.schemas.check_in import CheckInBatch
+from app.schemas.check_out import (
+    CheckoutRequest,
+    CheckoutConfirmRequest,
+)
+from app.models import (
+    Product,
+    Lot,
+    Package,
+    Transaction,
+    TransactionLine,
+    StorageLocation,
+)
+from app.models.enums import PackageStatus, TxType, TransactionStatus
+from app.core.utils import print_batch
+from app.core.security import NotFoundError
+from app.models.user import User
+from datetime import datetime
+
+
+def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
+    """
+    Recieve a batch of packages.
+    - Upsert lots
+    - Auto-spawn packages + barcodes
+    - Create one Transaction header + N lines
+    - Print labels
+    - Commit all changes
+    """
+
+    # Transaction header (no lines yet)
+    batch = Transaction(
+        user_id=user.id,
+        type=TxType.check_in,
+        note=payload.note,
+        status=TransactionStatus.pending,
+    )
+    db.add(batch)
+
+    # Process each line
+    for line in payload.lines:
+        # Find product
+        product: Product = db.get(Product, line.product_id)
+        if not product:
+            raise NotFoundError(f"Product {line.product_id} not found")
+        
+        # Find storage location
+        storage_location = db.get(StorageLocation, line.storage_location_id)
+        if not storage_location:
+            raise NotFoundError(f"Storage location {line.storage_location_id} not found")
+
+        # Find lot
+        lot = (
+            db.query(Lot)
+              .filter_by(
+                  product_id=line.product_id,
+                  serial=line.lot_number,
+              )
+              .one_or_none()
+        )
+
+        # Upsert lot
+        if lot:
+            lot.expiration_date = min(lot.expiration_date, line.expiration)
+        else:
+            lot = Lot(
+                product_id=line.product_id,
+                serial=line.lot_number,
+                expiration_date=line.expiration,
+                storage_location_id=line.storage_location_id,
+            )
+            db.add(lot)
+            db.flush()
+        # Calculate next seq
+        last_seq = (
+            db.query(func.max(Package.seq))
+            .filter(Package.lot_id == lot.id)
+            .scalar()
+        ) or 0
+        seq = last_seq + 1
+
+        # Spawn new Package rows & barcodes
+        for cur_seq in range(seq, seq + line.quantity):
+            barcode = f"{lot.product_id}-{lot.serial}-{cur_seq:02}"
+            pkg = Package(
+                barcode=barcode,
+                seq=cur_seq,
+                units_remaining=product.units_per_package,
+                lot=lot,
+                storage_location_id=line.storage_location_id,
+                status=PackageStatus.stock,
+            )
+            db.add(pkg)
+            
+            # Add a TransactionLine for this package
+            db.add(
+                TransactionLine(
+                    transaction=batch,
+                    package=pkg,
+                    quantity_change=product.units_per_package,
+                )
+            )
+        
+        # Update the transaction status to completed
+        batch.status = TransactionStatus.completed
+
+    # Commit
+    db.commit()
+    db.refresh(batch)
+
+    # Print labels
+    print_batch(batch.transaction_lines)
+
+    return batch
+
+def prepare_checkout(
+    db: Session,
+    user: User,
+    payload: CheckoutRequest,
+):
+    """Reserve the required quantity of each product, FIFO, and return packages picked.
+
+    Returns (Transaction, list[(Package, units_to_pick)]).
+    Raises ValueError if stock is insufficient for any line.
+    """
+
+    # Create an empty Transaction header so we have a persistent checkout_id.
+    checkout_tx = Transaction(
+        user_id=user.id,
+        type=TxType.check_out,
+        note=payload.note,
+        status=TransactionStatus.pending,
+    )
+    db.add(checkout_tx)
+    db.flush()  # so tx.id is populated before we return
+
+    picked_packages: list[tuple[Package, int]] = []
+
+    for line in payload.lines:
+
+        # Find product
+        product: Product = db.get(Product, line.product_id)
+        if not product:
+            raise NotFoundError(f"Product {line.product_id} not found")
+
+        qty_needed = line.quantity
+
+        # Query candidate packages for this product, order FIFO + opened first.
+        base_q = _query_available_packages(db).filter(Lot.product_id == line.product_id)
+        # ORDER BY opened-first, expiration date, seq (FIFO)
+        candidates = (
+            base_q.order_by(
+                (Package.units_remaining < product.units_per_package).desc(),  # opened first
+                Lot.expiration_date.asc(),
+                Package.seq.asc(),
+            )
+            .all()
+        )
+
+        for pkg in candidates:
+            if qty_needed <= 0:
+                break
+
+            take_units = min(pkg.units_remaining, qty_needed)
+            qty_needed -= take_units
+
+            # Mark reservation
+            pkg.reserved_by_id = user.id
+            pkg.reserved_at = datetime.utcnow()
+
+            picked_packages.append((pkg, take_units))
+
+            # Add a TransactionLine for this package
+            db.add(
+                TransactionLine(
+                    transaction=checkout_tx,
+                    package=pkg,
+                    quantity_change=take_units,
+                )
+            )
+
+        if qty_needed > 0:
+            raise ValueError(
+                f"Insufficient stock for product_id {line.product_id}. Need {line.quantity}, not available."
+            )
+
+    # Commit reservation so other sessions see it.
+    db.commit()
+    db.refresh(checkout_tx)
+
+    return checkout_tx, picked_packages
+
+
+def finalize_checkout(
+    db: Session,
+    user: User,
+    payload: CheckoutConfirmRequest,
+):
+    """Apply the stock movement based on the scanned packages."""
+
+    # Fetch the pending Tx (checkout_id) and make sure it belongs to the caller.
+    tx: Transaction | None = db.get(Transaction, payload.checkout_id)
+    if not tx or tx.type != TxType.check_out:
+        raise NotFoundError(f"Checkout {payload.checkout_id} not found")
+    if tx.status != TransactionStatus.pending:
+        raise ValueError("Checkout is not pending")
+    if tx.user_id != user.id:
+        raise ValueError("Checkout belongs to a different user")
+    
+    # Update the transaction status to completed
+    tx.status = TransactionStatus.completed
+    
+    # Go through the transaction lines and deduct the units from the packages
+    for line in tx.transaction_lines:
+        pkg = line.package
+        pkg.units_remaining -= line.quantity_change
+
+        # Clear reservation
+        pkg.reserved_by_id = None
+        pkg.reserved_at = None
+
+    db.commit()
+    db.refresh(tx)
+
+    return tx
+
+# Check-out helpers
+
+def _query_available_packages(db: Session):
+    """Base query for packages that are in-stock and not reserved."""
+    return (
+        db.query(Package)
+        .join(Lot, Package.lot_id == Lot.id)
+        .filter(
+            Package.status == PackageStatus.stock,
+            Package.units_remaining > 0,
+            Package.reserved_by_id.is_(None),
+        )
+    )

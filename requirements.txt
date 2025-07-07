@@ -13,4 +13,4 @@ Pillow==10.2.0
 alembic==1.13.1
 pytest==7.4.4
 pytest-cov==4.1.0
-httpx==0.26.0  # Required for FastAPI TestClient
+httpx==0.26.0
