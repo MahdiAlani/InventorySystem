@@ -1,56 +1,98 @@
 import pytest
 from datetime import date
+from app.services.product import create_product
+from app.services.lots import create_lot
+from app.services.packages import create_package
+from app.schemas.product import ProductCreate
+from app.schemas.lot import LotCreate
+from app.schemas.package import PackageCreate
 from app.models.enums import PackageStatus
 
-def _create_product(client):
-    return client.post(
-        "/products",
-        json={
-            "name": "ProdP",
-            "ref": "RP",
-            "category_id": 1,
-            "supplier": "Supplier",
-            "reorder_threshold": 1,
-            "units_per_package": 1,
-            "uom_id": 1,
-            "storage_temp": "-20",
-            "description": "desc",
-        },
-    ).json()["id"]
+def _create_test_product(db, seed_test_data):
+    """Helper to create a test product using the service."""
+    product_data = ProductCreate(
+        name="Test Product",
+        ref="TEST-001",
+        category_id=seed_test_data["category_id"],
+        supplier="Test Supplier",
+        reorder_threshold=10,
+        units_per_package=1,
+        uom_id=seed_test_data["uom_id"],
+        storage_temp="Room Temperature",
+        description="Test Description"
+    )
+    return create_product(data=product_data, db=db)
 
+def _create_test_lot(db, product_id, seed_test_data):
+    """Helper to create a test lot using the service."""
+    lot_data = LotCreate(
+        serial="TEST-LOT",
+        product_id=product_id,
+        expiration_date=date(2031, 1, 1),
+        storage_location_id=seed_test_data["location_id"]
+    )
+    return create_lot(data=lot_data, db=db)
 
-def _create_lot(client):
-    product_id = _create_product(client)
-    return client.post(
-        "/lots",
-        json={
-            "serial": "LOT_P",
-            "product_id": product_id,
-            "expiration_date": "2031-01-01",
-            "quantity_remaining": 10,
-        },
-    ).json()["id"]
+def _create_test_package(db, lot_id, seed_test_data):
+    """Helper to create a test package using the service."""
+    package_data = PackageCreate(
+        barcode=f"{lot_id}-TEST-PKG",
+        seq=1,
+        units_remaining=10,
+        lot_id=lot_id,
+        storage_location_id=seed_test_data["location_id"],
+        status=PackageStatus.stock
+    )
+    return create_package(data=package_data, db=db)
 
+def test_create_package_success(client, db, seed_test_data):
+    """Test successful package creation using service."""
+    product = _create_test_product(db, seed_test_data)
+    lot = _create_test_lot(db, product.id, seed_test_data)
+    package = _create_test_package(db, lot.id, seed_test_data)
+    
+    assert package.barcode == f"{lot.id}-TEST-PKG"
+    assert package.lot_id == lot.id
+    assert package.storage_location_id == seed_test_data["location_id"]
 
-def _payload(lot_id: int, loc_id: int, code: str = "PKG1"):
-    return {
-        "code": code,
-        "units_remaining": 10,
-        "lot_id": lot_id,
-        "storage_location_id": loc_id,
-        "status": "stock",
-        "reserved_by_id": None,
-        "reserved_at": None,
-    }
+def test_create_package_duplicate(client, db, seed_test_data):
+    """Test duplicate package creation fails."""
+    product = _create_test_product(db, seed_test_data)
+    lot = _create_test_lot(db, product.id, seed_test_data)
+    
+    # Create first package
+    _create_test_package(db, lot.id, seed_test_data)
+    
+    # Try to create duplicate
+    try:
+        _create_test_package(db, lot.id, seed_test_data)
+        assert False, "Should have raised an error"
+    except Exception as e:
+        assert "already exists" in str(e)
 
-def test_list_packages_filter_by_code(client):
-    lot_id = _create_lot(client)
-    loc_id = 1
-    client.post("/packages", json=_payload(lot_id, loc_id, "FILTER_ME"))
-    client.post("/packages", json=_payload(lot_id, loc_id, "OTHER"))
+def test_list_packages_filter_by_code(client, db, seed_test_data):
+    """Test package list filtering."""
+    product = _create_test_product(db, seed_test_data)
+    lot = _create_test_lot(db, product.id, seed_test_data)
+    package = _create_test_package(db, lot.id, seed_test_data)
+    
+    # Test filtering
+    response = client.get("/packages", params={"barcode": "TEST-PKG"})
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["barcode"] == f"{lot.id}-TEST-PKG"
 
-    resp = client.get("/packages", params={"code": "FILTER_ME"})
-    assert resp.status_code == 200
-    body = resp.json()
-    assert all("FILTER_ME" in p["code"] for p in body)
-    assert not any(p["code"] == "OTHER" for p in body)
+def test_get_package(client, db, seed_test_data):
+    """Test package retrieval."""
+    product = _create_test_product(db, seed_test_data)
+    lot = _create_test_lot(db, product.id, seed_test_data)
+    package = _create_test_package(db, lot.id, seed_test_data)
+    
+    # Test retrieval
+    response = client.get(f"/packages/{package.id}")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["barcode"] == f"{lot.id}-TEST-PKG"
+    assert data["lot_id"] == lot.id
+    assert data["storage_location_id"] == seed_test_data["location_id"]

@@ -7,24 +7,29 @@ from app.models.lot import Lot
 from app.models.storage_location import StorageLocation
 from sqlalchemy.exc import IntegrityError
 
+# -------------------------------------------------
+# Package Service helpers / CRUD operations
+# -------------------------------------------------
+
 def list_packages(
-    code: str | None = None,
+    barcode: str | None = None,
     status: str | None = None,
     lot_id: int | None = None,
     storage_location_id: int | None = None,
     db: Session = Depends(get_db),
 ):
-    """List packages with optional filters by *code* (partial, ILIKE), *status*, *lot_id* or *storage_location_id*."""
+    """List packages with optional filters by *barcode* (partial, ILIKE), *status*, *lot_id* or *storage_location_id*."""
     query = db.query(Package)
-    if code:
-        query = query.filter(Package.code.ilike(f"%{code}%"))
+    if barcode:
+        query = query.filter(Package.barcode.ilike(f"%{barcode}%"))
     if status:
         query = query.filter(Package.status == status)
     if lot_id:
         query = query.filter(Package.lot_id == lot_id)
     if storage_location_id:
         query = query.filter(Package.storage_location_id == storage_location_id)
-    return query.order_by(Package.code).all()
+    return query.order_by(Package.barcode).all()
+
 
 def create_package(data: PackageCreate, db: Session = Depends(get_db)):
     """Create a new package."""
@@ -39,8 +44,8 @@ def create_package(data: PackageCreate, db: Session = Depends(get_db)):
     if not storage_location:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage location not found")
 
-    # Check if the package already exists
-    if db.get(Package, data.code):
+    # Check if the package already exists (by unique barcode)
+    if db.query(Package).filter(Package.barcode == data.barcode).first():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Package already exists")
 
     pkg = Package(**data.model_dump())
@@ -52,6 +57,7 @@ def create_package(data: PackageCreate, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Package already exists")
     return pkg
+
 
 def update_package(package_id: int, data: PackageUpdate, db: Session = Depends(get_db)):
     pkg = db.get(Package, package_id)
@@ -70,9 +76,9 @@ def update_package(package_id: int, data: PackageUpdate, db: Session = Depends(g
         if not storage_location:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage location not found")
 
-    # Check if the package already exists
-    if data.code:
-        if db.get(Package, data.code):
+    # Check if the package already exists (by barcode)
+    if data.barcode:
+        if db.query(Package).filter(Package.barcode == data.barcode, Package.id != package_id).first():
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Package already exists")
 
     for field, value in data.model_dump(exclude_unset=True).items():

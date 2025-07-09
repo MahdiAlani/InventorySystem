@@ -3,6 +3,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, StaticPool
 from sqlalchemy.orm import sessionmaker
+from datetime import datetime, timezone
+from app.models.storage_location import StorageLocation
+from app.models.unit_of_measure import UnitOfMeasure
+from app.models.category import Category
 
 # ---------------------------------------------------------------------------
 # Environment & settings
@@ -29,10 +33,6 @@ engine = create_engine(
 )
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
-# Create schema once per test session
-Base.metadata.create_all(bind=engine)
-
-
 # ---------------------------------------------------------------------------
 # Dependency overrides
 # ---------------------------------------------------------------------------
@@ -44,7 +44,6 @@ def _override_get_db():
     finally:
         db.close()
 
-
 def _override_get_current_user():
     """Return a dummy user so protected routes are accessible without auth."""
     return User(
@@ -55,21 +54,19 @@ def _override_get_current_user():
         password_hash="not_used",
     )
 
-
 app.dependency_overrides[get_db] = _override_get_db
 app.dependency_overrides[get_current_user] = _override_get_current_user
-
 
 # ---------------------------------------------------------------------------
 # Pytest fixtures
 # ---------------------------------------------------------------------------
 
-@pytest.fixture()
-def client():
-    """A TestClient that uses the overridden dependencies."""
-    with TestClient(app) as c:
-        yield c
-
+@pytest.fixture(autouse=True)
+def setup_database():
+    """Create tables before each test and drop them after."""
+    Base.metadata.create_all(bind=engine)
+    yield
+    Base.metadata.drop_all(bind=engine)
 
 @pytest.fixture()
 def db():
@@ -79,6 +76,40 @@ def db():
         yield db
     finally:
         db.close()
+
+@pytest.fixture()
+def seed_test_data(db):
+    """Create minimal reference data needed for tests."""
+    # Create test UOM
+    uom = UnitOfMeasure(label="TEST_UOM")
+    db.add(uom)
+    db.flush()
+    
+    # Create test category
+    category = Category(name="TEST_CAT")
+    db.add(category)
+    db.flush()
+    
+    # Create test storage location
+    location = StorageLocation(
+        name="TEST_LOC",
+        temperature=20.0  # Room temperature in Celsius
+    )
+    db.add(location)
+    db.flush()
+    
+    db.commit()
+    return {
+        "uom_id": uom.id,
+        "category_id": category.id,
+        "location_id": location.id
+    }
+
+@pytest.fixture()
+def client(seed_test_data):
+    """A TestClient that uses the overridden dependencies."""
+    with TestClient(app) as c:
+        yield c
 
 
 @pytest.fixture()

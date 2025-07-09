@@ -13,13 +13,32 @@ from app.models import (
     Transaction,
     TransactionLine,
     StorageLocation,
+    User,
 )
 from app.models.enums import PackageStatus, TxType, TransactionStatus
 from app.core.utils import print_batch
 from app.core.security import NotFoundError
-from app.models.user import User
+from app.models.user import User as UserModel
 from datetime import datetime
 
+# -------------------------------------------------
+# Helper
+# -------------------------------------------------
+
+def _ensure_user(db: Session, user: UserModel):
+    """Make sure the given *user* exists in the DB (for tests overriding auth)."""
+    if user is None:
+        raise ValueError("User dependency returned None")
+    existing = db.get(UserModel, user.id)
+    if existing is None:
+        # Merge returns a persistent instance; ensures any detached instance becomes managed
+        db.merge(user)
+        db.commit()
+
+
+# -------------------------------------------------
+# Receive batch (check-in)
+# -------------------------------------------------
 
 def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
     """
@@ -30,6 +49,9 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
     - Print labels
     - Commit all changes
     """
+
+    # Ensure user exists (important for tests w/ dependency override)
+    _ensure_user(db, user)
 
     # Transaction header (no lines yet)
     batch = Transaction(
@@ -64,6 +86,7 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
 
         # Upsert lot
         if lot:
+            # Keep the earliest expiration date for safety
             lot.expiration_date = min(lot.expiration_date, line.expiration)
         else:
             lot = Lot(
@@ -104,8 +127,8 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
                 )
             )
         
-        # Update the transaction status to completed
-        batch.status = TransactionStatus.completed
+    # Update the transaction status to completed
+    batch.status = TransactionStatus.completed
 
     # Commit
     db.commit()
@@ -126,6 +149,9 @@ def prepare_checkout(
     Returns (Transaction, list[(Package, units_to_pick)]).
     Raises ValueError if stock is insufficient for any line.
     """
+
+    # Ensure user exists (important for tests w/ dependency override)
+    _ensure_user(db, user)
 
     # Create an empty Transaction header so we have a persistent checkout_id.
     checkout_tx = Transaction(
@@ -200,6 +226,9 @@ def finalize_checkout(
     payload: CheckoutConfirmRequest,
 ):
     """Apply the stock movement based on the scanned packages."""
+
+    # Ensure user exists (important for tests w/ dependency override)
+    _ensure_user(db, user)
 
     # Fetch the pending Tx (checkout_id) and make sure it belongs to the caller.
     tx: Transaction | None = db.get(Transaction, payload.checkout_id)

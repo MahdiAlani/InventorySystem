@@ -13,14 +13,12 @@ class LotBase(BaseModel):
 
 class LotCreate(LotBase):
     """Schema for creating a new lot"""
-    quantity_remaining:  int = Field(..., ge=1)
-
+    pass
 
 class LotUpdate(BaseModel):
     """Schema for updating an existing lot"""
     serial:             Optional[str] = Field(None, min_length=1)
     product_id:         Optional[int] = None
-    quantity_remaining: Optional[int] = None
     expiration_date:    Optional[date] = None
     storage_location_id: Optional[int] = None
 
@@ -28,6 +26,5 @@ class LotUpdate(BaseModel):
 class LotRead(LotBase):
     """Schema for reading lot data"""
     id:                int
-    quantity_remaining: int
     storage_location_id: int
     model_config     = ConfigDict(from_attributes=True)
