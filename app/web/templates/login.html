@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<div class="min-h-screen flex flex-col items-center justify-center px-4">
+  <img src="{{ url_for('static', path='favicon/favicon.ico') }}"
+       alt="Lab logo"
+       class="h-10 mb-8" />
+
+  <div class="w-full max-w-sm space-y-6">
+    <h1 class="text-2xl font-semibold text-center">Login</h1>
+
+    <div id="msg-area"></div>
+
+    <form
+      hx-post="/login"
+      hx-target="#msg-area"
+      hx-swap="innerHTML"
+      class="space-y-4"
+    >
+      <div>
+        <label for="email" class="sr-only">Email</label>
+        <input
+          id="email"
+          name="email"
+          type="text"
+          required
+          placeholder="email@aquamedlabs.com"
+          class="block w-full rounded-md border border-gray-300 px-4 py-3 focus:border-brand focus:ring-brand focus:ring-1"
+        />
+      </div>
+
+      <div>
+        <label for="password" class="sr-only">Password</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          required
+          placeholder="Password"
+          class="block w-full rounded-md border border-gray-300 px-4 py-3 focus:border-brand focus:ring-brand focus:ring-1"
+        />
+      </div>
+
+      <button
+        type="submit"
+        class="w-full py-3 rounded-md font-semibold text-white bg-brand hover:bg-brand/90 focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2"
+      >
+        Sign in
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}

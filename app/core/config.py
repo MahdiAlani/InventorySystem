@@ -5,7 +5,7 @@ class Settings(BaseSettings):
     sqlite_path: str
     jwt_secret_key: str
     access_token_expire_minutes: int = 30
-    refresh_token_expire_days: int = 7
+    refresh_token_expire_days: int = 1
 
     model_config = SettingsConfigDict(
         env_file=".env",
