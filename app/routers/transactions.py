@@ -5,7 +5,7 @@ from datetime import date
 from app.db.sqlite import get_db
 from app.schemas.transaction import TransactionRead
 from app.models.enums import TxType
-from app.services.transactions import list_transactions, get_transaction
+from app.services.transactions import list_transactions as list_transactions_service, get_transaction as get_transaction_service
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -18,9 +18,9 @@ def list_transactions(
     after: date | None = None,
     db: Session = Depends(get_db),
 ):
-    return list_transactions(user_id, type, before, after, db)
+    return list_transactions_service(user_id, type, before, after, db)
 
 # Get a transaction
 @router.get("/{transaction_id}", response_model=TransactionRead)
 def get_transaction(transaction_id: int, db: Session = Depends(get_db)):
-    return get_transaction(transaction_id, db)
+    return get_transaction_service(transaction_id, db)

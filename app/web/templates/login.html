@@ -17,13 +17,15 @@
       hx-post="/login"
       hx-target="#msg-area"
       hx-swap="innerHTML"
+      hx-headers='{"Content-Type": "application/x-www-form-urlencoded"}'
       class="space-y-4"
+      enctype="application/x-www-form-urlencoded"
     >
       <div>
-        <label for="email" class="sr-only">Email</label>
+        <label for="username" class="sr-only">Email</label>
         <input
-          id="email"
-          name="email"
+          id="username"
+          name="username"
           type="text"
           required
           placeholder="email@aquamedlabs.com"

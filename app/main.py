@@ -1,4 +1,5 @@
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, Request
+from fastapi.responses import RedirectResponse, JSONResponse
 from contextlib import asynccontextmanager
 from app.db.sqlite import init_db
 from app.routers import public_routers, protected_routers, web_router
@@ -36,6 +37,13 @@ for router in public_routers:
 # Add protected routes (auth required)
 for router in protected_routers:
     app.include_router(router, dependencies=[Depends(get_current_user)], prefix="/api")
+
+@app.exception_handler(404)
+async def not_found_handler(request: Request, exc):
+    if "text/html" in request.headers.get("accept", ""):
+        return RedirectResponse(url="/login", status_code=303)
+    else:
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
 
 # web router
 app.include_router(web_router)

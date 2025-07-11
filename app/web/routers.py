@@ -41,24 +41,26 @@ def login_get(request: Request, access: str = Cookie(None, alias="access_token")
 
 @router.post("/login")
 async def login_submit(
+    request: Request,
     db: Session = Depends(get_db),
-    email: str = Form(...),
+    username: str = Form(...),
     password: str = Form(...)
 ):
-    form_obj = OAuth2PasswordRequestForm(
-        username=email,
+    form_data = OAuth2PasswordRequestForm(
+        username=username,
         password=password,
         scope="",
         grant_type="password",
         client_id=None,
-        client_secret=None,
+        client_secret=None
     )
+    
     resp = HTMLResponse(status_code=200)
 
     try:
         login(
             response=resp,
-            form_data=form_obj,
+            form_data=form_data,
             db=db,
         )
     except HTTPException:

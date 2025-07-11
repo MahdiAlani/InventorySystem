@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
 
+{% from "components/table.html" import table %}
+
 {% block nav_actions %}
 <form 
   hx-post="/logout"
@@ -24,60 +26,17 @@
     <section class="flex flex-wrap gap-4">
       <a href="/check-in"
          class="flex-1 min-w-[180px] text-center rounded-lg py-4 bg-[#11485B] text-white font-semibold hover:bg-[#0d3849]">
-        Check In Product
+        Check In
       </a>
       <a href="/check-out"
          class="flex-1 min-w-[180px] text-center rounded-lg py-4 bg-[#11485B] text-white font-semibold hover:bg-[#0d3849]">
-        Check Out Product
+        Check Out
       </a>
     </section>
 
     <!-- transaction list -->
-    <section class="bg-white rounded-xl shadow-md">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between px-6 py-4 gap-4">
-        <h2 class="text-lg font-semibold">Recent Transactions</h2>
+    {{ table(data, sort_field=sort_field, sort_dir=sort_dir) }}
 
-        <div class="flex gap-2">
-          <input type="search"
-                 placeholder="Filter…"
-                 class="rounded-md border border-gray-300 px-3 py-2 focus:ring-1 focus:ring-[#9EC882] focus:border-[#9EC882]"
-                 hx-get="/transactions"
-                 hx-trigger="keyup changed delay:300ms"
-                 hx-target="#txn-body"
-                 hx-vals='js:{"q": this.value}' />
-          <select name="sort"
-                  class="rounded-md border border-gray-300 px-3 py-2 focus:ring-1 focus:ring-[#9EC882] focus:border-[#9EC882]"
-                  hx-get="/transactions"
-                  hx-trigger="change"
-                  hx-target="#txn-body">
-            <option value="date_desc">Newest first</option>
-            <option value="date_asc">Oldest first</option>
-            <option value="qty_desc">Qty high-low</option>
-            <option value="qty_asc">Qty low-high</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="overflow-x-auto">
-        <table class="min-w-full text-sm">
-          <thead class="bg-[#11485B] text-white">
-            <tr>
-              <th class="px-4 py-2 text-left">Date</th>
-              <th class="px-4 py-2 text-left">User</th>
-              <th class="px-4 py-2 text-left">Action</th>
-              <th class="px-4 py-2 text-left">Product</th>
-              <th class="px-4 py-2 text-right">Qty</th>
-            </tr>
-          </thead>
-          <tbody id="txn-body"
-                 hx-get="/transactions"
-                 hx-trigger="load"
-                 hx-swap="innerHTML"
-                 class="divide-y divide-gray-200">
-          </tbody>
-        </table>
-      </div>
-    </section>
 
   </div>
 </div>

@@ -3,7 +3,7 @@ from typing import Annotated, Optional, Dict, Any
 from datetime import datetime, timedelta
 from jose import jwt, JWTError
 from passlib.context import CryptContext
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -26,7 +26,7 @@ REFRESH_TOKEN_KEY = "refresh_token"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 1  # 7 days
 
 oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl="/login",
+    tokenUrl="/api/auth/login",
     auto_error=False,
 )
 
@@ -78,7 +78,14 @@ def verify_token(token: str, token_type: str) -> int:
                 detail="Invalid token type",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        return int(payload.get("sub"))
+        sub = payload.get("sub")
+        if sub is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token: missing user ID",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return int(sub)
     except (JWTError, ValueError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -88,11 +95,12 @@ def verify_token(token: str, token_type: str) -> int:
 
 # Authentication dependencies
 def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)],
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     """Dependency to get the current authenticated user"""
-    # Verify token and get user_id
+    # Get access token from cookie
+    token = request.cookies.get("access_token")
     if token is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

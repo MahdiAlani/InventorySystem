@@ -6,12 +6,13 @@ from app.core.security import (
     verify_token, create_access_token, create_refresh_token,
 )
 
-EXEMPT = {"auth/login","/login", "/static"}
+EXEMPT = {"/auth/login", "/login", "/static", "/auth/signup", "/auth/logout", "/docs", "/openapi.json"}
 
 class AuthGuard(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         p = request.url.path
-        if any(p == e or p.startswith(e + "/") for e in EXEMPT):
+        # Check if path starts with any exempt path
+        if any(p.startswith(exempt) for exempt in EXEMPT):
             return await call_next(request)
 
         # Get access token
