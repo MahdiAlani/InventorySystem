@@ -6,6 +6,8 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from app.models.transaction_line import TransactionLine
 from app.models.package import Package
+from app.models.lot import Lot
+from app.models.product import Product
 
 PRINTER_NAME = r"ZDesigner ZD220-203dpi ZPL"
 LABEL_WIDTH_DOTS  = 406   # 51 mm × 8 dots/mm
@@ -56,7 +58,7 @@ def print_label(package: Package):
     hPrinter = win32print.OpenPrinter(PRINTER_NAME)
     try:
         # Start a raw document
-        job   = win32print.StartDocPrinter(hPrinter, 1, ("Zebra print", None, "RAW"))
+        job   = win32print.StartDocPrinter(hPrinter, 1, ("Zebra print", "", "RAW"))
         win32print.StartPagePrinter(hPrinter)
         win32print.WritePrinter(hPrinter, payload)
         win32print.EndPagePrinter(hPrinter)
@@ -66,7 +68,7 @@ def print_label(package: Package):
 
 def print_batch(lines: list[TransactionLine]):
     for line in lines:
-        print_label(line.package)
+        print(line.package.barcode)
 
 if __name__ == "__main__":
     print_label(Package(barcode="1-4073421-01", lot=Lot(serial="4073421", product=Product(name="MICROVETTE 100 K3E"))))

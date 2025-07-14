@@ -4,7 +4,7 @@
   {% set is_active = sort_field == field %}
   {% set next_dir  = 'desc' if (is_active and sort_dir == 'asc') else 'asc' %}
   {% set rotation  = 'rotate-0' if (not is_active or sort_dir == 'desc') else '-rotate-180' %}
-  {% set color     = '#11485B' if is_active else 'gray-400' %}
+  {% set color     = '[#11485B]' if is_active else 'gray-400' %}
   <th class="px-6 py-3">
     <a href="?sort={{ field }}_{{ next_dir }}" class="flex items-center gap-1 select-none">
       {{ label }}
@@ -40,7 +40,7 @@
           <td class="px-6 py-4">{{ t.quantity }} {{ t.unit_of_measure.symbol }}</td>
           <td class="px-6 py-4">{{ t.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
           <td class="px-6 py-4">
-            {% if t.type == 'CHECK_IN' %}
+            {% if t.type == 'check_in' %}
               <span class="bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">Check In</span>
             {% else %}
               <span class="bg-red-100 text-red-800 text-xs font-medium px-2.5 py-0.5 rounded">Check Out</span>
@@ -61,7 +61,42 @@
 
   {# ---- pagination unchanged ---- #}
   {% if data and data.total %}
-    {# ... keep your existing nav block here ... #}
+    {# dynamic pagination #}
+    <nav class="flex items-center justify-between pt-4" aria-label="Table navigation">
+      <span class="text-sm font-normal text-gray-500">
+        Showing <span class="font-semibold text-gray-900">{{ data.offset + 1 }}-{{ data.offset + data.transactions|length }}</span>
+        of <span class="font-semibold text-gray-900">{{ data.total }}</span>
+      </span>
+      <ul class="inline-flex -space-x-px text-sm h-8 rtl:space-x-reverse">
+        {% set total_pages = ((data.total - 1) // data.limit) + 1 %}
+        {% set current_page = (data.offset // data.limit) + 1 %}
+        <li>
+          <a href="?page={{ current_page - 1 if current_page > 1 else 1 }}&sort={{ sort_field }}_{{ sort_dir }}"
+             class="flex items-center justify-center px-3 h-8 ms-0 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700 {% if current_page == 1 %}opacity-50 cursor-not-allowed{% endif %}">
+            Previous
+          </a>
+        </li>
+        {% for page in range(1, total_pages + 1) %}
+          <li>
+            <a href="?page={{ page }}&sort={{ sort_field }}_{{ sort_dir }}"
+               {% if page == current_page %}
+               aria-current="page"
+               class="flex items-center justify-center px-3 h-8 text-blue-600 border border-gray-300 bg-blue-50 hover:bg-blue-100 hover:text-blue-700"
+               {% else %}
+               class="flex items-center justify-center px-3 h-8 leading-tight text-gray-500 bg-white border border-gray-300 hover:bg-gray-100 hover:text-gray-700"
+               {% endif %}>
+              {{ page }}
+            </a>
+          </li>
+        {% endfor %}
+        <li>
+          <a href="?page={{ current_page + 1 if current_page < total_pages else total_pages }}&sort={{ sort_field }}_{{ sort_dir }}"
+             class="flex items-center justify-center px-3 h-8 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700 {% if current_page == total_pages %}opacity-50 cursor-not-allowed{% endif %}">
+            Next
+          </a>
+        </li>
+      </ul>
+    </nav>
   {% endif %}
 </div>
 {% endmacro %}
