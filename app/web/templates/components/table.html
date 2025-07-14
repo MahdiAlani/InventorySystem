@@ -26,7 +26,7 @@
         {{ th('Qty',      'qty',  default_dir='desc') }}
         {{ th('Date',     'date', default_dir='desc') }}
         <th class="px-6 py-3">Type</th>
-        <th class="px-6 py-3"><span class="sr-only">Actions</span></th>
+        <th class="px-6 py-3"><span class="sr-only">Expand</span></th>
       </tr>
     </thead>
 
@@ -46,8 +46,40 @@
               <span class="bg-red-100 text-red-800 text-xs font-medium px-2.5 py-0.5 rounded">Check Out</span>
             {% endif %}
           </td>
-          <td class="px-6 py-4">
-            <a href="/transactions/{{ t.id }}" class="font-medium text-blue-600 hover:underline">View</a>
+          <td class="px-6 py-4 text-right">
+            <button data-transaction-id="{{ t.id }}" class="toggle-details text-gray-600 hover:text-gray-900">
+              <svg id="icon-{{ t.id }}" class="w-4 h-4 transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M5 8l5 5 5-5H5z"/>
+              </svg>
+            </button>
+          </td>
+        </tr>
+        {# details row #}
+        <tr id="details-{{ t.id }}" class="hidden">
+          <td colspan="7" class="px-6 py-4 bg-gray-50">
+            <div class="text-sm">
+              <div class="font-semibold mb-2">Transaction details</div>
+              <table class="w-full text-xs text-left text-gray-600">
+                <thead class="text-gray-500">
+                  <tr>
+                    <th class="py-1 w-[40%] text-left">Product</th>
+                    <th class="py-1 w-[15%] text-center">Lot</th>
+                    <th class="py-1 w-[25%] text-center">Barcode</th>
+                    <th class="py-1 w-[20%] text-right">Units</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for l in t.lines %}
+                  <tr>
+                    <td class="py-1 font-medium">{{ l.product_name }}</td>
+                    <td class="py-1 text-center">{{ l.lot_code }}</td>
+                    <td class="py-1 text-center">{{ l.package_barcode }}</td>
+                    <td class="py-1 text-right">{{ l.units }} {{ l.uom }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
           </td>
         </tr>
         {% endfor %}
@@ -99,4 +131,25 @@
     </nav>
   {% endif %}
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('.toggle-details')) return;
+    const btn = e.target.closest('.toggle-details');
+    const id = btn.dataset.transactionId;
+    toggleDetails(id);
+  });
+});
+
+function toggleDetails(id) {
+  const row = document.getElementById('details-' + id);
+  const icon = document.getElementById('icon-' + id);
+  if (!row) return;
+  row.classList.toggle('hidden');
+  if (icon) {
+    icon.classList.toggle('rotate-180');
+  }
+}
+</script>
 {% endmacro %}

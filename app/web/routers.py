@@ -38,7 +38,7 @@ def index(
     # ---------------------------------------------------------------------
     # Pagination params
     # ---------------------------------------------------------------------
-    LIMIT = 25  # rows per page
+    LIMIT = 10  # rows per page
     page = max(page, 1)
     offset = (page - 1) * LIMIT
 
@@ -121,6 +121,20 @@ def index(
         product_name = "Multiple" if multi_products else first_product.name
         lot_code = "Multiple" if multi_lots else first_lot.serial
 
+        # Build line summaries for UI expansion
+        line_summaries: list[dict] = []
+        for l in lines:
+            p = l.package.lot.product
+            line_summaries.append(
+                {
+                    "product_name": p.name,
+                    "lot_code": l.package.lot.serial,
+                    "package_barcode": l.package.barcode,
+                    "units": abs(l.quantity_change),
+                    "uom": p.uom.label,
+                }
+            )
+
         rows.append(
             {
                 "id": tx.id,
@@ -134,6 +148,7 @@ def index(
                 },
                 "quantity": total_packages,
                 "unit_of_measure": {"symbol": ""},
+                "lines": line_summaries,
             }
         )
 
