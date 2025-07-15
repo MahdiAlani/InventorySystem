@@ -1,0 +1,24 @@
+import json
+from typing import Optional
+from fastapi.responses import Response
+
+__all__ = ["toast_response"]
+
+def toast_response(message: str, *, success: bool = True, redirect: Optional[str] = None, status_code: int = 200) -> Response:
+    """Return a FastAPI Response that instructs HTMX to show a toast.
+
+    Parameters
+    ----------
+    message:
+        Text to display in the toast.
+    success:
+        Whether to style it as success (True) or error (False).
+    redirect:
+        Optional URL to redirect to after the toast has been shown for ~3s.
+    status_code:
+        HTTP status code for the response. Use 2xx for success, 4xx/5xx for error.
+    """
+    payload = {"toast": {"message": message, "success": success}}
+    if redirect:
+        payload["toast"]["redirect"] = redirect
+    return Response(content="", status_code=status_code, headers={"HX-Trigger": json.dumps(payload)}) 

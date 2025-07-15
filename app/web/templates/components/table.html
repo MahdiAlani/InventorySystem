@@ -59,6 +59,11 @@
           <td colspan="7" class="px-6 py-4 bg-gray-50">
             <div class="text-sm">
               <div class="font-semibold mb-2">Transaction details</div>
+              {% if t.note %}
+              <div class="mb-4 text-gray-600">
+                <span class="font-medium">Note:</span> {{ t.note }}
+              </div>
+              {% endif %}
               <table class="w-full text-xs text-left text-gray-600">
                 <thead class="text-gray-500">
                   <tr>

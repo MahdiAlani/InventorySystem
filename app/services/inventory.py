@@ -65,7 +65,7 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
     # Process each line
     for line in payload.lines:
         # Find product
-        product: Product = db.get(Product, line.product_id)
+        product: Product | None = db.get(Product, line.product_id)
         if not product:
             raise NotFoundError(f"Product {line.product_id} not found")
         
@@ -168,7 +168,7 @@ def prepare_checkout(
     for line in payload.lines:
 
         # Find product
-        product: Product = db.get(Product, line.product_id)
+        product: Product | None = db.get(Product, line.product_id)
         if not product:
             raise NotFoundError(f"Product {line.product_id} not found")
 
@@ -210,7 +210,7 @@ def prepare_checkout(
 
         if qty_needed > 0:
             raise ValueError(
-                f"Insufficient stock for product_id {line.product_id}. Need {line.quantity}, not available."
+                f"Insufficient stock for {product.name}."
             )
 
     # Commit reservation so other sessions see it.

@@ -9,6 +9,7 @@ from app.schemas.check_out import (
     CheckoutPreviewResponse,
     CheckoutConfirmRequest,
     CheckoutConfirmResponse,
+    ReservedPackage,
 )
 from app.services.inventory import receive_batch, prepare_checkout, finalize_checkout
 
@@ -60,12 +61,12 @@ def checkout_preview(
     try:
         tx, picked = prepare_checkout(db, user, payload)
         packages_resp = [
-            {
-                "package_id": pkg.id,
-                "barcode": pkg.barcode,
-                "lot_id": pkg.lot_id,
-                "units_to_pick": units,
-            }
+            ReservedPackage(
+                package_id=pkg.id,
+                barcode=pkg.barcode,
+                lot_id=pkg.lot_id,
+                units_to_pick=units,
+            )
             for pkg, units in picked
         ]
         return CheckoutPreviewResponse(checkout_id=tx.id, packages=packages_resp)

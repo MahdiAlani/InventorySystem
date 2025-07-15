@@ -14,6 +14,16 @@ from app.models.transaction import Transaction
 from app.models.package import Package
 from app.models.lot import Lot
 from app.models.product import Product
+from datetime import date
+from fastapi import Form
+from typing import List
+from app.models.storage_location import StorageLocation
+from app.services.inventory import receive_batch
+from app.models.user import User
+from app.core.security import get_current_user
+from app.services.inventory import prepare_checkout, finalize_checkout
+from app.schemas.check_out import CheckoutRequest, CheckoutLine, CheckoutConfirmRequest
+from app.core.toast import toast_response
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
@@ -38,7 +48,7 @@ def index(
     # ---------------------------------------------------------------------
     # Pagination params
     # ---------------------------------------------------------------------
-    LIMIT = 10  # rows per page
+    LIMIT = 25  # rows per page
     page = max(page, 1)
     offset = (page - 1) * LIMIT
 
@@ -149,6 +159,7 @@ def index(
                 "quantity": total_packages,
                 "unit_of_measure": {"symbol": ""},
                 "lines": line_summaries,
+                "note": tx.note,
             }
         )
 
@@ -250,3 +261,196 @@ def logout(resp: Response):
     logout_service(response)  # Clear cookies on the redirect response
     return response
     
+# ---------------------------------------------------------------------------
+# Check-In page (web)
+# ---------------------------------------------------------------------------
+
+
+# Render the form
+@router.get("/check-in", response_class=HTMLResponse)
+def check_in_form(request: Request, db: Session = Depends(get_db)):
+    # Pre-fetch product & location lists for datalists (id + name only)
+    products = (
+        db.query(Product.id, Product.name).order_by(Product.name.asc()).all()
+    )
+    locations = (
+        db.query(StorageLocation.id, StorageLocation.name)
+        .order_by(StorageLocation.name.asc())
+        .all()
+    )
+
+    return templates.TemplateResponse(
+        "check_in.html",
+        {
+            "request": request,
+            "products": products,
+            "locations": locations,
+        },
+    )
+
+
+# Handle submission
+@router.post("/check-in/confirm")
+def check_in_confirm(
+    request: Request,
+    product_id: List[int] = Form(...),
+    lot_number: List[str] = Form(...),
+    quantity: List[int] = Form(...),
+    storage_location_id: List[int] = Form(...),
+    expiration: List[str] = Form(...),
+    note: str | None = Form(None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Persist the batch and print labels, then show success toast."""
+
+    count = len(product_id)
+    if not (
+        count
+        and len(lot_number) == count
+        and len(quantity) == count
+        and len(storage_location_id) == count
+        and len(expiration) == count
+    ):
+        raise HTTPException(status_code=400, detail="Malformed submission – mismatched field lengths")
+
+    from app.schemas.check_in import CheckInBatch, CheckInLine
+
+    lines: list[CheckInLine] = []
+    for i in range(count):
+        try:
+            exp_date = date.fromisoformat(expiration[i])
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid expiration date")
+
+        lines.append(
+            CheckInLine(
+                product_id=product_id[i],
+                lot_number=lot_number[i],
+                quantity=quantity[i],
+                storage_location_id=storage_location_id[i],
+                expiration=exp_date,
+            )
+        )
+
+    batch = CheckInBatch(note=note, lines=lines)
+
+    # Business logic – also prints barcodes
+    receive_batch(db, user, batch)
+
+    return toast_response("Check-in successful! Apply barcodes to packages.", redirect="/")
+
+# ---------------------------------------------------------------------------
+# Check-Out page (web)
+# ---------------------------------------------------------------------------
+
+@router.get("/check-out", response_class=HTMLResponse)
+def check_out_form(request: Request, db: Session = Depends(get_db)):
+    # Pre-fetch product list (id + name)
+    products = (
+        db.query(Product.id, Product.name)
+        .order_by(Product.name.asc())
+        .all()
+    )
+
+    return templates.TemplateResponse(
+        "check_out.html",
+        {
+            "request": request,
+            "products": products,
+        },
+    )
+
+@router.post("/check-out/preview")
+def check_out_preview(
+    request: Request,
+    product_id: List[int] = Form(...),
+    quantity: List[int] = Form(...),
+    note: str | None = Form(None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Reserve stock and display the list of packages to pick."""
+    count = len(product_id)
+    if not (count and len(quantity) == count):
+        raise HTTPException(status_code=400, detail="Malformed submission – mismatched field lengths")
+
+    # Build CheckoutRequest model
+    lines = [
+        CheckoutLine(product_id=product_id[i], quantity=quantity[i])
+        for i in range(count)
+    ]
+    payload = CheckoutRequest(note=note, lines=lines)
+
+    try:
+        tx, picked = prepare_checkout(db, user, payload)
+    except ValueError as e:
+        # Return error response with explicit headers and content
+        return toast_response(str(e), success=False, status_code=400)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    # Shape data for the template
+    packages = [
+        {
+            "barcode": pkg.barcode,
+            "product_name": pkg.lot.product.name,
+            "lot_code": pkg.lot.serial,
+            "units": units,
+        }
+        for pkg, units in picked
+    ]
+
+    # Redirect to the check_out_pick page
+    return RedirectResponse(
+        url=f"/check-out/pick?checkout_id={tx.id}",
+        status_code=303
+    )
+
+@router.get("/check-out/pick")
+def check_out_pick(
+    request: Request,
+    checkout_id: int,
+    db: Session = Depends(get_db),
+):
+    """Display the package scanning interface."""
+    # Get transaction and packages
+    tx = db.query(Transaction).get(checkout_id)
+    if not tx:
+        raise HTTPException(status_code=404, detail="Checkout not found")
+
+    packages = []
+    for line in tx.transaction_lines:
+        pkg = line.package
+        packages.append({
+            "barcode": pkg.barcode,
+            "product_name": pkg.lot.product.name,
+            "lot_code": pkg.lot.serial,
+            "units": abs(line.quantity_change),
+        })
+
+    return templates.TemplateResponse(
+        "check_out_pick.html",
+        {
+            "request": request,
+            "checkout_id": checkout_id,
+            "packages": packages,
+        },
+    )
+
+
+@router.post("/check-out/confirm")
+def check_out_confirm(
+    request: Request,
+    checkout_id: int = Form(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Finalize checkout and show success toast."""
+    payload = CheckoutConfirmRequest(checkout_id=checkout_id)
+    try:
+        finalize_checkout(db, user, payload)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    return toast_response("Check-out successful!", redirect="/") 

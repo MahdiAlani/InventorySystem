@@ -5,9 +5,12 @@
   <title>{% block title %}{% endblock %} – Lab Inventory</title>
   <link href="{{ url_for('static', path='css/main.css') }}" rel="stylesheet" />
   <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+  <script type="module" src="{{ url_for('static', path='js/app.js') }}"></script>
+  <script src="https://unpkg.com/hyperscript.org@0.9.7"></script>
 </head>
 <body class="bg-[#F3F4F6] text-gray-900 min-h-screen flex flex-col">
 
+  {% if not request.headers.get('HX-Request') %}
   <header class="bg-[#11485B] text-white">
     <div class="mx-auto max-w-7xl flex items-center justify-between py-3 px-6">
       <div class="flex items-center gap-2">
@@ -20,8 +23,11 @@
       </div>
     </div>
   </header>
+  {% endif %}
 
   <main class="flex-1">
+    <!-- Toast container (top-right) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 pointer-events-none space-y-2"></div>
     {% block content %}{% endblock %}
   </main>
 </body>

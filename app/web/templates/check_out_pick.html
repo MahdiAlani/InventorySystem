@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Pick Packages{% endblock %}
+
+{% block nav_actions %}
+<a href="/" class="px-4 py-2 rounded-md bg-white text-[#11485B] hover:bg-gray-100 font-medium">Dashboard</a>
+{% endblock %}
+
+{% block content %}
+<div class="py-10">
+  <div class="mx-auto max-w-4xl px-6 space-y-8 bg-white shadow rounded-lg py-8">
+    <h1 class="text-2xl font-semibold mb-4">Scan Packages</h1>
+    <p class="text-sm text-gray-700 mb-4">Scan each package's barcode. When all required packages are scanned, confirm the checkout.</p>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left text-gray-600" id="packages-table">
+        <thead>
+          <tr>
+            <th class="px-2 py-1">Barcode</th>
+            <th class="px-2 py-1">Product</th>
+            <th class="px-2 py-1">Lot</th>
+            <th class="px-2 py-1 text-right">Units</th>
+            <th class="px-2 py-1 text-center">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in packages %}
+          <tr data-barcode="{{ p.barcode }}">
+            <td class="px-2 py-1 font-mono">{{ p.barcode }}</td>
+            <td class="px-2 py-1">{{ p.product_name }}</td>
+            <td class="px-2 py-1">{{ p.lot_code }}</td>
+            <td class="px-2 py-1 text-right">{{ p.units }}</td>
+            <td class="px-2 py-1 status text-center">Pending</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <form id="confirm-form"
+          hx-post="/check-out/confirm"
+          hx-target="#toast-container"
+          hx-swap="beforeend"
+          hx-on="htmx:beforeRequest: this.classList.add('pointer-events-none','opacity-50')">
+      <input type="hidden" name="checkout_id" value="{{ checkout_id }}">
+      <div class="flex items-center gap-4 mt-6">
+        <input id="scan-input" type="text" placeholder="Scan barcode..." class="border-gray-300 rounded-md shadow-sm focus:border-[#11485B] focus:ring-[#11485B] w-full">
+        <button type="submit" id="confirm-btn" disabled class="rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#0d3849]">Confirm Checkout</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function() {
+  const table = document.getElementById('packages-table');
+  const scanInput = document.getElementById('scan-input');
+  const confirmBtn = document.getElementById('confirm-btn');
+
+  function updateBtnState() {
+    if (confirmBtn.disabled) {
+      confirmBtn.classList.add('opacity-50', 'cursor-not-allowed');
+    } else {
+      confirmBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+    }
+  }
+
+  // Initial state
+  updateBtnState();
+
+  // Map barcode -> row element
+  const rows = {};
+  table.querySelectorAll('tbody tr').forEach(tr => {
+    rows[tr.dataset.barcode] = tr;
+  });
+
+  function checkAllScanned() {
+    const pending = table.querySelector('tbody tr:not(.scanned)');
+    if (!pending) {
+      confirmBtn.disabled = false;
+    }
+    updateBtnState();
+  }
+
+  function handleScan(code) {
+    const row = rows[code];
+    if (!row) {
+      toast('Invalid barcode', false);
+      return;
+    }
+    if (row.classList.contains('scanned')) {
+      toast('Already scanned', false);
+      return;
+    }
+
+    row.classList.add('scanned');
+    row.querySelector('.status').textContent = 'Scanned';
+    row.querySelector('.status').classList.add('text-green-600');
+    toast('Package added');
+    checkAllScanned();
+  }
+
+  // Auto-focus input
+  scanInput.focus();
+
+  scanInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const val = scanInput.value.trim();
+      if (val !== '') {
+        handleScan(val);
+      }
+      scanInput.value = '';
+    }
+  });
+})();
+</script>
+{% endblock %} 

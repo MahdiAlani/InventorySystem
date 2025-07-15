@@ -7,6 +7,8 @@ from app.core.security import get_current_user
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from app.middleware.auth_guard import AuthGuard
+from app.core.toast import toast_response
+from fastapi import HTTPException
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -47,3 +49,35 @@ async def not_found_handler(request: Request, exc):
 
 # web router
 app.include_router(web_router)
+
+# ---------------------------------------------------------------------------
+# Global error → toast handling for HTMX requests
+# ---------------------------------------------------------------------------
+
+
+def _is_hx(request: Request) -> bool:
+    """Return True if the request originated from HTMX."""
+    return request.headers.get("hx-request") == "true"
+
+
+@app.exception_handler(HTTPException)
+async def http_exc_to_toast(request: Request, exc: HTTPException):
+    if _is_hx(request):
+        # Convert to toast for partial requests
+        return toast_response(exc.detail or "Error", success=False, status_code=exc.status_code)
+    # Fallback to default JSON for non-HTMX callers
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exc_to_toast(request: Request, exc: Exception):
+    # Let FastAPI handle validation errors etc.
+    from fastapi.exceptions import RequestValidationError
+    if isinstance(exc, RequestValidationError):
+        raise exc  # keep default behaviour
+
+    if _is_hx(request):
+        return toast_response(str(exc), success=False, status_code=500)
+
+    # Non-HTMX fall-back
+    return JSONResponse({"detail": str(exc)}, status_code=500)

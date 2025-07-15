@@ -68,6 +68,7 @@ def print_label(package: Package):
 
 def print_batch(lines: list[TransactionLine]):
     for line in lines:
+        #print_label(line.package) #TODO
         print(line.package.barcode)
 
 if __name__ == "__main__":
