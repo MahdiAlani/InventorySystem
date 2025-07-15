@@ -1,9 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Check Out{% endblock %}
 
-{% block nav_actions %}
-<a href="/" class="px-4 py-2 rounded-md bg-white text-[#11485B] hover:bg-gray-100 font-medium">Dashboard</a>
-{% endblock %}
+{% block nav_actions %}{% endblock %}
 
 {% block content %}
 <div class="py-10">
@@ -65,30 +63,8 @@
   </tr>
 </template>
 
-<script>
-(function() {
-  const body = document.getElementById('lines-body');
-  const tmpl = document.getElementById('line-template');
-  const addBtn = document.getElementById('add-line');
+{% endblock %}
 
-  function addRow() {
-    body.appendChild(tmpl.content.cloneNode(true));
-  }
-
-  // Initial row
-  addRow();
-
-  addBtn.addEventListener('click', addRow);
-
-  document.addEventListener('click', function(e) {
-    if (e.target.closest('.remove-line')) {
-      const tr = e.target.closest('tr');
-      tr.remove();
-      if (body.children.length === 0) {
-        addRow();
-      }
-    }
-  });
-})();
-</script>
+{% block page_scripts %}
+  <script type="module" src="{{ url_for('static', path='js/pages/check_out.js') }}" defer></script>
 {% endblock %} 

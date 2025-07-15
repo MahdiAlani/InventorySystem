@@ -14,7 +14,8 @@ from app.models.transaction import Transaction
 from app.models.package import Package
 from app.models.lot import Lot
 from app.models.product import Product
-from datetime import date
+from datetime import date, timezone
+from zoneinfo import ZoneInfo
 from fastapi import Form
 from typing import List
 from app.models.storage_location import StorageLocation
@@ -144,12 +145,16 @@ def index(
                     "uom": p.uom.label,
                 }
             )
+        
+        # Convert to London time
+        utc_aware = tx.created_at.replace(tzinfo=timezone.utc)
+        london_dt = utc_aware.astimezone(ZoneInfo("Europe/London"))
 
         rows.append(
             {
                 "id": tx.id,
                 "type": tx.type.value,
-                "created_at": tx.created_at,
+                "created_at": london_dt,
                 "product": {"name": product_name},
                 "lot": {"code": lot_code},
                 "user": {
@@ -219,7 +224,11 @@ def login_get(request: Request, access: str = Cookie(None, alias="access_token")
         except HTTPException:
             pass
 
-    return templates.TemplateResponse("login.html", {"request": request})
+    response = templates.TemplateResponse("login.html", {"request": request})
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
 
 @router.post("/login")
 async def login_submit(
@@ -238,6 +247,9 @@ async def login_submit(
     )
     
     resp = HTMLResponse(status_code=200)
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
 
     try:
         login(
@@ -246,10 +258,14 @@ async def login_submit(
             db=db,
         )
     except HTTPException:
-        return HTMLResponse(
+        error_resp = HTMLResponse(
             "<p class='text-red-600 text-sm'>Invalid credentials</p>",
             status_code=401,
         )
+        error_resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        error_resp.headers["Pragma"] = "no-cache"
+        error_resp.headers["Expires"] = "0"
+        return error_resp
 
     resp.headers["HX-Redirect"] = "/"
     return resp
@@ -257,6 +273,13 @@ async def login_submit(
 @router.post("/logout")
 def logout(resp: Response):
     """Clear access and refresh tokens."""
+    response = RedirectResponse("/login", status_code=303)
+    logout_service(response)  # Clear cookies on the redirect response
+    return response
+
+@router.get("/logout")
+def logout_get():
+    """Handle browser navigation to /logout."""
     response = RedirectResponse("/login", status_code=303)
     logout_service(response)  # Clear cookies on the redirect response
     return response

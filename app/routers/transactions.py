@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from datetime import date
+from zoneinfo import ZoneInfo
 
 from app.db.sqlite import get_db
 from app.schemas.transaction import TransactionRead
@@ -98,7 +99,7 @@ def list_transactions(
                 {
                     "id": tx.id,
                     "type": tx.type.value,
-                    "created_at": tx.created_at,
+                    "created_at": tx.created_at.astimezone(ZoneInfo("Europe/London")),
                     "product": {
                         "name": product.name,
                     },

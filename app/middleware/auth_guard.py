@@ -6,7 +6,7 @@ from app.core.security import (
     verify_token, create_access_token, create_refresh_token,
 )
 
-EXEMPT = {"/auth/login", "/login", "/static", "/auth/signup", "/auth/logout", "/docs", "/openapi.json"}
+EXEMPT = {"/auth/login", "/login", "/static", "/auth/signup", "/auth/logout", "/logout", "/docs", "/openapi.json"}
 
 class AuthGuard(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
@@ -20,7 +20,12 @@ class AuthGuard(BaseHTTPMiddleware):
         if access:
             try:
                 verify_token(access, "access")
-                return await call_next(request) # Token is valid, continue
+                response = await call_next(request)  # Token is valid, continue
+                # Prevent caching of authenticated pages
+                response.headers["Cache-Control"] = "no-store"
+                response.headers["Pragma"] = "no-cache"
+                response.headers["Expires"] = "0"
+                return response
             except HTTPException:
                 pass
 
@@ -31,8 +36,11 @@ class AuthGuard(BaseHTTPMiddleware):
                 user_id = verify_token(refresh, "refresh")
                 # Get a new access token and continue
                 new_access  = create_access_token(user_id)
-                response    = await call_next(request)
-                response.set_cookie("access_token", new_access,  httponly=True)
+                response = await call_next(request)
+                response.set_cookie("access_token", new_access, httponly=True)
+                response.headers["Cache-Control"] = "no-store"
+                response.headers["Pragma"] = "no-cache"
+                response.headers["Expires"] = "0"
                 return response
             except HTTPException:
                 pass

@@ -4,18 +4,12 @@
 {% from "components/table.html" import table %}
 
 {% block nav_actions %}
-<form 
-  hx-post="/logout"
-  hx-target="body"
-  hx-swap="outerHTML"
->
-  <button
-    class="px-4 py-2 rounded-md bg-[#9EC882] hover:bg-[#8bb472] font-medium"
-  >
-    Sign out
-  </button>
-</form>
+<a href="/logout" class="px-4 py-2 rounded-md bg-[#9EC882] hover:bg-[#8bb472] font-medium">Sign out</a>
 <div id="msg-area" class="text-red-500"></div>
+{% endblock %}
+
+{% block page_scripts %}
+  <script type="module" src="{{ url_for('static', path='js/components/table.js') }}" defer></script>
 {% endblock %}
 
 {% block content %}

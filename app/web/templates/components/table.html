@@ -60,8 +60,9 @@
             <div class="text-sm">
               <div class="font-semibold mb-2">Transaction details</div>
               {% if t.note %}
-              <div class="mb-4 text-gray-600">
-                <span class="font-medium">Note:</span> {{ t.note }}
+              <div class="mb-4 p-3 bg-gray-100 rounded-md">
+                <div class="text-xs tracking-wide text-gray-500 mb-1">Description:</div>
+                <div class="text-gray-700">{{ t.note }}</div>
               </div>
               {% endif %}
               <table class="w-full text-xs text-left text-gray-600">
@@ -96,7 +97,6 @@
     </tbody>
   </table>
 
-  {# ---- pagination unchanged ---- #}
   {% if data and data.total %}
     {# dynamic pagination #}
     <nav class="flex items-center justify-between pt-4" aria-label="Table navigation">
@@ -113,7 +113,25 @@
             Previous
           </a>
         </li>
-        {% for page in range(1, total_pages + 1) %}
+
+        {# First page #}
+        <li>
+          <a href="?page=1&sort={{ sort_field }}_{{ sort_dir }}"
+             class="flex items-center justify-center px-3 h-8 leading-tight {% if current_page == 1 %}text-blue-600 bg-blue-50 hover:bg-blue-100 hover:text-blue-700{% else %}text-gray-500 bg-white hover:bg-gray-100 hover:text-gray-700{% endif %} border border-gray-300">
+            1
+          </a>
+        </li>
+
+        {# Left ellipsis #}
+        {% if current_page > 4 %}
+        <li>
+          <span class="flex items-center justify-center px-3 h-8 leading-tight text-gray-500 bg-white border border-gray-300">...</span>
+        </li>
+        {% endif %}
+
+        {# Pages around current page #}
+        {% for page in range(current_page - 2, current_page + 3) %}
+          {% if page > 1 and page < total_pages %}
           <li>
             <a href="?page={{ page }}&sort={{ sort_field }}_{{ sort_dir }}"
                {% if page == current_page %}
@@ -125,7 +143,27 @@
               {{ page }}
             </a>
           </li>
+          {% endif %}
         {% endfor %}
+
+        {# Right ellipsis #}
+        {% if current_page < total_pages - 3 %}
+        <li>
+          <span class="flex items-center justify-center px-3 h-8 leading-tight text-gray-500 bg-white border border-gray-300">...</span>
+        </li>
+        {% endif %}
+
+        {# Last page #}
+        {% if total_pages > 1 %}
+        <li>
+          <a href="?page={{ total_pages }}&sort={{ sort_field }}_{{ sort_dir }}"
+             class="flex items-center justify-center px-3 h-8 leading-tight {% if current_page == total_pages %}text-blue-600 bg-blue-50 hover:bg-blue-100 hover:text-blue-700{% else %}text-gray-500 bg-white hover:bg-gray-100 hover:text-gray-700{% endif %} border border-gray-300">
+            {{ total_pages }}
+          </a>
+        </li>
+        {% endif %}
+
+        {# Next button #}
         <li>
           <a href="?page={{ current_page + 1 if current_page < total_pages else total_pages }}&sort={{ sort_field }}_{{ sort_dir }}"
              class="flex items-center justify-center px-3 h-8 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700 {% if current_page == total_pages %}opacity-50 cursor-not-allowed{% endif %}">
@@ -137,24 +175,4 @@
   {% endif %}
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  document.addEventListener('click', function(e) {
-    if (!e.target.closest('.toggle-details')) return;
-    const btn = e.target.closest('.toggle-details');
-    const id = btn.dataset.transactionId;
-    toggleDetails(id);
-  });
-});
-
-function toggleDetails(id) {
-  const row = document.getElementById('details-' + id);
-  const icon = document.getElementById('icon-' + id);
-  if (!row) return;
-  row.classList.toggle('hidden');
-  if (icon) {
-    icon.classList.toggle('rotate-180');
-  }
-}
-</script>
 {% endmacro %}

@@ -11,6 +11,7 @@ from app.core.security import (
     REFRESH_TOKEN_KEY,
 )
 from app.services.auth import login as login_service, signup as signup_service, logout as logout_service, refresh_token as refresh_token_service
+from fastapi.responses import RedirectResponse
 
 # Public routes (no auth required)
 router_public = APIRouter(prefix="/auth", tags=["auth"])
@@ -32,6 +33,14 @@ def login(response: Response, form_data: OAuth2PasswordRequestForm = Depends(), 
 def logout(response: Response):
     """Clear access and refresh tokens."""
     return logout_service(response)
+
+# HTMX-safe / browser GET logout that redirects to login page
+@router_public.get("/logout", include_in_schema=False)
+def logout_get():
+    """Clear cookies and redirect to login via standard GET for full page reload."""
+    response = RedirectResponse("/login", status_code=302)
+    logout_service(response)
+    return response
 
 # Protected routes below
 @router_auth.get("/me", response_model=UserRead)
