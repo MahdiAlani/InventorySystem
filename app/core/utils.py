@@ -2,12 +2,46 @@ import win32print
 
 import sys
 import os
+import smtplib
+from typing import cast
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from app.models.transaction_line import TransactionLine
 from app.models.package import Package
 from app.models.lot import Lot
 from app.models.product import Product
+from email.message import EmailMessage
+
+def send_email(to_addrs, subject, body):
+    smtp_host = os.getenv("SMTP_HOST")
+    smtp_port = int(os.getenv("SMTP_PORT", 587))
+    username  = os.getenv("SMTP_USER")
+    password  = os.getenv("SMTP_PASS")
+
+    if not all([smtp_host, username, password]):
+        raise RuntimeError("Missing SMTP configuration in env variables")
+
+    smtp_host = cast(str, smtp_host)
+    username  = cast(str, username)
+    password  = cast(str, password)
+
+    # Build the message
+    msg = EmailMessage()
+    msg["From"]    = username
+    msg["To"]      = (", ".join(to_addrs)
+                      if isinstance(to_addrs, (list, tuple))
+                      else to_addrs)
+    msg["Subject"] = subject
+    msg.set_content(body)
+
+    # connect and authenticate
+    with smtplib.SMTP(smtp_host, smtp_port) as smtp:
+        smtp.ehlo()
+        smtp.starttls()
+        smtp.login(username, password)
+        smtp.send_message(msg)
+
+    print(f"Sent email to {msg['To']} via {smtp_host}:{smtp_port}")
 
 PRINTER_NAME = r"ZDesigner ZD220-203dpi ZPL"
 LABEL_WIDTH_DOTS  = 406   # 51 mm × 8 dots/mm

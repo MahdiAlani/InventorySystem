@@ -6,6 +6,7 @@ class Category(Base, PKMixin):
     __tablename__ = "categories"
 
     name: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
+    email_list: Mapped[list[str]] = mapped_column(String(255), nullable=False)
 
     products = relationship("Product", back_populates="category")
 
