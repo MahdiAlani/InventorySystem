@@ -11,7 +11,7 @@
   <div class="w-full max-w-sm space-y-6">
     <h1 class="text-2xl font-semibold text-center">Login</h1>
 
-    <div id="msg-area"></div>
+    <div id="msg-area" class="transition-all duration-200"></div>
 
     <form
       hx-post="/login"
@@ -30,7 +30,7 @@
           type="text"
           required
           placeholder="email@aquamedlabs.com"
-          class="block w-full rounded-md border border-gray-300 px-4 py-3 focus:border-brand focus:ring-brand focus:ring-1"
+          class="block w-full rounded-md border border-gray-300 px-4 py-3 focus:border-brand focus:ring-brand focus:ring-1 transition-colors duration-200"
           autocomplete="off"
         />
       </div>
@@ -43,7 +43,7 @@
           type="password"
           required
           placeholder="Password"
-          class="block w-full rounded-md border border-gray-300 px-4 py-3 focus:border-brand focus:ring-brand focus:ring-1"
+          class="block w-full rounded-md border border-gray-300 px-4 py-3 focus:border-brand focus:ring-brand focus:ring-1 transition-colors duration-200"
           autocomplete="off"
         />
       </div>
@@ -57,4 +57,37 @@
     </form>
   </div>
 </div>
+
+<style>
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+  .shake {
+    animation: shake 0.4s ease-in-out;
+  }
+</style>
+
+<script>
+  document.body.addEventListener('htmx:afterRequest', function(evt) {
+    if (evt.detail.successful) return;
+    
+    const form = evt.detail.elt;
+    const inputs = form.querySelectorAll('input');
+    
+    // Add error styles to inputs
+    inputs.forEach(input => {
+      input.classList.add('border-red-500', 'shake');
+      input.addEventListener('input', function() {
+        input.classList.remove('border-red-500');
+      }, { once: true });
+    });
+    
+    // Remove shake animation after it completes
+    setTimeout(() => {
+      inputs.forEach(input => input.classList.remove('shake'));
+    }, 500);
+  });
+</script>
 {% endblock %}
