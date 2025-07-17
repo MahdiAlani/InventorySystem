@@ -16,20 +16,147 @@ from app.models.lot import Lot
 from app.models.product import Product
 from datetime import date, timezone
 from zoneinfo import ZoneInfo
-from fastapi import Form
+from fastapi import Form, HTTPException
 from typing import List
 from app.models.storage_location import StorageLocation
 from app.services.inventory import receive_batch
 from app.models.user import User
 from app.core.security import get_current_user
 from app.services.inventory import prepare_checkout, finalize_checkout
+from app.services.inventory import list_user_pending_checkouts, cancel_pending_checkout
 from app.schemas.check_out import CheckoutRequest, CheckoutLine, CheckoutConfirmRequest
 from app.core.toast import toast_response
+from app.services.inventory import list_product_stock
+from app.services.product import get_product, update_product, create_product
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
 router = APIRouter()
+
+# ---------------------------------------------------------------------------
+# Product detail (HTMX) & creation (admin only)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/product/{product_id}/detail", response_class=HTMLResponse)
+def product_detail(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    product = get_product(product_id, db)
+    editable = user.role.value == "admin"
+    return templates.TemplateResponse(
+        "components/product_detail_row.html",
+        {
+            "request": request,
+            "product": product,
+            "editable": editable,
+        },
+    )
+
+
+@router.api_route("/product/{product_id}/update", methods=["POST", "PUT"])
+def product_update(
+    request: Request,
+    product_id: int,
+    name: str = Form(...),
+    ref: str = Form(...),
+    supplier: str = Form(...),
+    units_per_package: int = Form(...),
+    reorder_threshold: int = Form(...),
+    category_id: int = Form(...),
+    uom_id: int = Form(...),
+    storage_temp: str = Form(...),
+    description: str | None = Form(None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from app.models.enums import UserRole
+    if user.role != UserRole.admin:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    from app.schemas.product import ProductUpdate
+
+    update_product(
+        product_id,
+        data=ProductUpdate(
+            name=name,
+            category_id=category_id,
+            reorder_threshold=reorder_threshold,
+            uom_id=uom_id,
+            storage_temp=storage_temp,
+            description=description,
+        ),
+        db=db,
+    )
+
+    # Return refreshed detail row (form view) with fields disabled
+    product = get_product(product_id, db)
+    return templates.TemplateResponse(
+        "components/product_detail_row.html",
+        {
+            "request": request,
+            "product": product,
+            "editable": False,
+        },
+    )
+
+
+@router.get("/product/new", response_class=HTMLResponse)
+def product_new_form(
+    request: Request,
+    user: User = Depends(get_current_user),
+):
+    from app.models.enums import UserRole
+    if user.role != UserRole.admin:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    return templates.TemplateResponse("product_new.html", {"request": request, "is_admin": True})
+
+
+@router.post("/product/new")
+def product_new(
+    request: Request,
+    name: str = Form(...),
+    ref: str = Form(...),
+    units_per_package: int = Form(...),
+    reorder_threshold: int = Form(...),
+    supplier: str = Form(...),
+    storage_temp: str = Form(...),
+    description: str = Form(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from app.models.enums import UserRole
+    if user.role != UserRole.admin:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    from app.schemas.product import ProductCreate
+    from app.models.category import Category
+    from app.models.unit_of_measure import UnitOfMeasure
+
+    category = db.query(Category).order_by(Category.id).first()
+    uom = db.query(UnitOfMeasure).order_by(UnitOfMeasure.id).first()
+    if not category or not uom:
+        raise HTTPException(status_code=400, detail="Missing reference data (categories/UOMs)")
+
+    payload = ProductCreate(
+        name=name,
+        ref=ref,
+        units_per_package=units_per_package,
+        reorder_threshold=reorder_threshold,
+        supplier=supplier,
+        category_id=category.id,
+        uom_id=uom.id,
+        storage_temp=storage_temp,
+        description=description,
+    )
+
+    create_product(payload, db)
+
+    return toast_response("Product added successfully!", redirect="/stock")
 
 # home
 # ---------------------------------------------------------------------------
@@ -43,6 +170,7 @@ def index(
     db: Session = Depends(get_db),
     page: int = 1,
     sort: str | None = None,
+    user: User = Depends(get_current_user),
 ):
     """Render dashboard with paginated + sortable transactions table."""
 
@@ -196,6 +324,28 @@ def index(
         "limit": LIMIT,
     }
 
+    # ------------------------------------------------------------------
+    # Pending check-outs for banner display (per-user)
+    # ------------------------------------------------------------------
+    pending_txs = list_user_pending_checkouts(db, user.id)
+    import datetime as _dt
+    banners: list[dict] = []
+    for tx in pending_txs:
+        created_aware = (
+            tx.created_at.replace(tzinfo=_dt.timezone.utc)
+            if tx.created_at.tzinfo is None
+            else tx.created_at
+        )
+        elapsed = _dt.datetime.now(_dt.timezone.utc) - created_aware
+        minutes_left = max(0, 10 - int(elapsed.total_seconds() // 60))
+        banners.append(
+            {
+                "id": tx.id,
+                "created_at": created_aware,
+                "minutes_left": minutes_left,
+            }
+        )
+
     return templates.TemplateResponse(
         "index.html",
         {
@@ -203,6 +353,8 @@ def index(
             "data": data,
             "sort_field": sort_field,
             "sort_dir": sort_dir,
+            "is_admin": user.role.value == "admin",
+            "pending_tx": banners,
         },
     )
 
@@ -229,6 +381,33 @@ def login_get(request: Request, access: str = Cookie(None, alias="access_token")
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
     return response
+
+@router.get("/stock", response_class=HTMLResponse)
+def stock_page(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    prod_rows = list_product_stock(db)
+
+    return templates.TemplateResponse(
+        "stock.html",
+        {
+            "request": request,
+            "products": prod_rows,
+            "is_admin": user.role.value == "admin",
+        },
+    )
+
+@router.get("/reports", response_class=HTMLResponse)
+def reports_page(request: Request, user: User = Depends(get_current_user)):
+    """Placeholder reports page."""
+    from app.models.enums import UserRole
+    if user.role != UserRole.admin:
+        # Non-admin users get a 403 Forbidden response
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    return templates.TemplateResponse("reports.html", {"request": request, "is_admin": True}) 
 
 @router.post("/login")
 async def login_submit(
@@ -291,7 +470,7 @@ def logout_get():
 
 # Render the form
 @router.get("/check-in", response_class=HTMLResponse)
-def check_in_form(request: Request, db: Session = Depends(get_db)):
+def check_in_form(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     # Pre-fetch product & location lists for datalists (id + name only)
     products = (
         db.query(Product.id, Product.name).order_by(Product.name.asc()).all()
@@ -308,6 +487,7 @@ def check_in_form(request: Request, db: Session = Depends(get_db)):
             "request": request,
             "products": products,
             "locations": locations,
+            "is_admin": user.role.value == "admin",
         },
     )
 
@@ -368,7 +548,7 @@ def check_in_confirm(
 # ---------------------------------------------------------------------------
 
 @router.get("/check-out", response_class=HTMLResponse)
-def check_out_form(request: Request, db: Session = Depends(get_db)):
+def check_out_form(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     # Pre-fetch product list (id + name)
     products = (
         db.query(Product.id, Product.name)
@@ -381,6 +561,7 @@ def check_out_form(request: Request, db: Session = Depends(get_db)):
         {
             "request": request,
             "products": products,
+            "is_admin": user.role.value == "admin",
         },
     )
 
@@ -435,6 +616,7 @@ def check_out_pick(
     request: Request,
     checkout_id: int,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     """Display the package scanning interface."""
     # Get transaction and packages
@@ -458,6 +640,7 @@ def check_out_pick(
             "request": request,
             "checkout_id": checkout_id,
             "packages": packages,
+            "is_admin": user.role.value == "admin",
         },
     )
 
@@ -477,3 +660,109 @@ def check_out_confirm(
         raise HTTPException(status_code=400, detail=str(e))
 
     return toast_response("Check-out successful!", redirect="/") 
+
+# ---------------------------------------------------------------------------
+# Cancel a pending checkout
+# ---------------------------------------------------------------------------
+
+
+@router.get("/check-out/cancel")
+def check_out_cancel(
+    request: Request,
+    checkout_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Cancel a pending checkout and redirect to dashboard with toast."""
+    try:
+        tx = cancel_pending_checkout(db, user, checkout_id)
+    except ValueError as e:
+        return toast_response(str(e), success=False, status_code=400)
+
+    # Render a cancelled banner snippet for HTMX swap
+    from fastapi.templating import Jinja2Templates
+    templates = Jinja2Templates(directory=BASE_DIR / "templates")
+    return templates.TemplateResponse(
+        "components/pending_banner.html",
+        {
+            "request": request,
+            "tx": {
+                "id": tx.id,
+                "created_at": tx.created_at,
+                "minutes_left": 0,
+            },
+            "state": "cancelled",
+        },
+    )
+
+@router.get("/product/{product_id}/panel", response_class=HTMLResponse)
+def product_panel(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    product = get_product(product_id, db)
+    editable = user.role.value == "admin"
+    from app.models.category import Category
+    from app.models.unit_of_measure import UnitOfMeasure
+    categories = db.query(Category).order_by(Category.name).all()
+    uoms = db.query(UnitOfMeasure).order_by(UnitOfMeasure.label).all()
+    return templates.TemplateResponse(
+        "components/product_panel.html",
+        {
+            "request": request,
+            "product": product,
+            "editable": editable,
+            "is_admin": editable,
+            "categories": categories,
+            "uoms": uoms,
+        },
+    )
+
+
+@router.get("/product/{product_id}/lots", response_class=HTMLResponse)
+def product_lot_rows(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+):
+    from app.models.enums import PackageStatus
+    product = get_product(product_id, db)
+    lots = (
+        db.query(Lot)
+        .filter(Lot.product_id == product.id)
+        .order_by(Lot.expiration_date.asc())
+        .all()
+    )
+    rows: list[dict] = []
+    for lot in lots:
+        pkg_count = sum(
+            1
+            for pkg in lot.packages
+            if pkg.status == PackageStatus.stock and pkg.units_remaining > 0
+        )
+        from datetime import date, timedelta
+        delta = lot.expiration_date - date.today()
+        expiring = 0 < delta.days <= 30
+        expired = delta.days <= 0
+        rows.append(
+            {
+                "serial": lot.serial,
+                "expiry": lot.expiration_date,
+                "packages": pkg_count,
+                "units_per_package": product.units_per_package,
+                "location": lot.storage_location.name,
+                "lot_id": lot.id,
+                "expiring": expiring,
+                "expired": expired,
+            }
+        )
+    return templates.TemplateResponse(
+        "components/lot_rows.html",
+        {
+            "request": request,
+            "rows": rows,
+            "is_admin": request.state.user.role == "admin" if hasattr(request.state, "user") else False,
+        },
+    ) 

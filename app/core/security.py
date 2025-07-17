@@ -3,7 +3,7 @@ from typing import Annotated, Optional, Dict, Any
 from datetime import datetime, timedelta
 from jose import jwt, JWTError
 from passlib.context import CryptContext
-from fastapi import Depends, HTTPException, status, Request
+from fastapi import Depends, HTTPException, status, Request, Response
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -93,25 +93,79 @@ def verify_token(token: str, token_type: str) -> int:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+# ---------------------------------------------------------------------------
+# Helper – resolve user ID from cookies, silently refresh if needed
+# ---------------------------------------------------------------------------
+
+def get_user_id_from_cookies(request: Request) -> tuple[Optional[int], Optional[str]]:
+    """Validate the *access_token* cookie, falling back to the *refresh_token*
+    if necessary. Returns a tuple ``(user_id, new_access_token)`` where
+
+    • *user_id* is ``None`` when authentication failed.
+    • *new_access_token* is a freshly-minted token if the refresh flow was
+      triggered, otherwise ``None``.
+    """
+
+    # First try the access token
+    access_token = request.cookies.get("access_token")
+    if access_token:
+        try:
+            user_id = verify_token(access_token, "access")
+            return user_id, None  # already valid
+        except HTTPException:
+            pass  # expired/invalid – attempt refresh below
+
+    # Next attempt using refresh token
+    refresh_token = request.cookies.get(REFRESH_TOKEN_KEY)
+    if refresh_token:
+        try:
+            user_id = verify_token(refresh_token, "refresh")
+            new_access_token = create_access_token(user_id)
+            return user_id, new_access_token
+        except HTTPException:
+            pass  # refresh token also invalid
+
+    # Authentication failed
+    return None, None
+
 # Authentication dependencies
 def get_current_user(
     request: Request,
+    response: Response,
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
-    """Dependency to get the current authenticated user"""
-    # Get access token from cookie
-    token = request.cookies.get("access_token")
-    if token is None:
+    """FastAPI dependency that returns the authenticated ``User`` instance.
+
+    It relies on :pyfunc:`get_user_id_from_cookies` to validate and silently
+    refresh tokens, guaranteeing a seamless experience for the user.
+    """
+
+    user_id, new_token = get_user_id_from_cookies(request)
+
+    if user_id is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user_id = verify_token(token, "access")  # will raise if bad/expired
+    # If a new access-token was issued, persist it on the response so the
+    # client stores it for subsequent requests.
+    if new_token:
+        response.set_cookie(
+            key="access_token",
+            value=new_token,
+            httponly=True,
+            secure=False,  # TODO: True in production
+            samesite="strict",
+            max_age=30 * 60,
+            path="/",
+        )
+
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=401, detail="User not found")
+
     return user
 
 def require_admin(

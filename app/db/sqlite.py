@@ -2,7 +2,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.engine import Engine
 from sqlite3 import Connection as SQLite3Connection
-
+from typing import Any, Generator
 from app.core.config import settings
 from app.models.base import Base
 
@@ -26,7 +26,7 @@ def init_db() -> None:
     Base.metadata.create_all(bind=engine)
 
 
-def get_db() -> Session:
+def get_db() -> Generator[Session, Any, Any]:
     db = SessionLocal()
     try:
         yield db

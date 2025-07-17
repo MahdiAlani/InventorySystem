@@ -1,0 +1,22 @@
+{% for r in rows %}
+<tr id="lot-{{ r.lot_id }}" class="border-t last:border-b">
+  <td class="px-3 py-2">{{ r.serial }}</td>
+  <td class="px-3 py-2 {% if r.expired %}text-red-600 font-semibold{% elif r.expiring %}text-yellow-600 font-semibold{% endif %}">
+    {{ r.expiry.isoformat() }}
+  </td>
+  <td class="px-3 py-2 text-right">{{ r.packages }}</td>
+  <td class="px-3 py-2 text-right">{{ r.units_per_package }}</td>
+  <td class="px-3 py-2">{{ r.location }}</td>
+  {% if is_admin %}
+  <td class="px-3 py-2 text-center">
+    <button
+      hx-get="/lot/{{ r.lot_id }}/edit"
+      hx-target="body"
+      hx-swap="beforeend"
+      class="text-gray-600 hover:text-gray-800"
+      aria-label="Edit lot"
+    >✏️</button>
+  </td>
+  {% endif %}
+</tr>
+{% endfor %} 

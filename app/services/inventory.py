@@ -22,6 +22,53 @@ from app.models.user import User as UserModel
 from datetime import datetime
 
 # -------------------------------------------------
+# Stock utilities
+# -------------------------------------------------
+
+
+def list_product_stock(db: Session) -> list[dict]:
+    """Return per-product stock summary.
+
+    Each dict contains:
+        id                 – product ID
+        name               – product name
+        ref                – product reference/SKU
+        unopened           – count of fully sealed packages in stock
+        units_per_package  – units contained in each package
+        reorder_threshold  – configured threshold indicating low stock
+    """
+
+    rows: list[dict] = []
+
+    products = db.query(Product).order_by(Product.name.asc()).all()
+    for prod in products:
+        unopened_count: int = (
+            db.query(func.count(Package.id))
+            .join(Lot, Package.lot_id == Lot.id)
+            .filter(
+                Lot.product_id == prod.id,
+                Package.status == PackageStatus.stock,
+                Package.reserved_by_id.is_(None),
+                Package.units_remaining == prod.units_per_package,
+            )
+            .scalar()
+            or 0
+        )
+
+        rows.append(
+            {
+                "id": prod.id,
+                "name": prod.name,
+                "ref": prod.ref,
+                "units_per_package": prod.units_per_package,
+                "reorder_threshold": prod.reorder_threshold,
+                "unopened": unopened_count,
+            }
+        )
+
+    return rows
+
+# -------------------------------------------------
 # Helper
 # -------------------------------------------------
 
@@ -269,3 +316,90 @@ def _query_available_packages(db: Session):
             Package.reserved_by_id.is_(None),
         )
     )
+
+# -------------------------------------------------
+# Pending / timeout / cancel helpers
+# -------------------------------------------------
+
+from datetime import timedelta, timezone
+
+PENDING_TIMEOUT_MINUTES = 10  # Grace period before pending check-outs expire
+
+
+def _release_reserved_packages(tx: Transaction):
+    """Clear package reservations associated with a *pending* checkout transaction."""
+    for line in tx.transaction_lines:
+        pkg = line.package
+        pkg.reserved_by_id = None
+        pkg.reserved_at = None
+
+
+def expire_stale_checkouts(db: Session, timeout_minutes: int = PENDING_TIMEOUT_MINUTES):
+    """Mark pending check-out transactions older than *timeout_minutes* as timed-out.
+
+    Also releases any package reservations held by those transactions.
+    Returns the list of transactions that were just timed-out.
+    """
+    from datetime import datetime
+
+    cutoff = datetime.utcnow() - timedelta(minutes=timeout_minutes)
+
+    stale_txs: list[Transaction] = (
+        db.query(Transaction)
+        .filter(
+            Transaction.type == TxType.check_out,
+            Transaction.status == TransactionStatus.pending,
+            Transaction.created_at <= cutoff,
+        )
+        .all()
+    )
+
+    if not stale_txs:
+        return []
+
+    for tx in stale_txs:
+        _release_reserved_packages(tx)
+        tx.status = TransactionStatus.timeout
+
+    db.commit()
+    return stale_txs
+
+
+def list_user_pending_checkouts(db: Session, user_id: int, timeout_minutes: int = PENDING_TIMEOUT_MINUTES):
+    """Return *non-expired* pending check-out transactions for the given user.
+
+    Before fetching, this helper automatically expires stale transactions so the caller
+    always receives an up-to-date list.
+    """
+    # Ensure timeouts applied first
+    expire_stale_checkouts(db, timeout_minutes=timeout_minutes)
+
+    pending: list[Transaction] = (
+        db.query(Transaction)
+        .filter(
+            Transaction.type == TxType.check_out,
+            Transaction.status == TransactionStatus.pending,
+            Transaction.user_id == user_id,
+        )
+        .order_by(Transaction.created_at.asc())
+        .all()
+    )
+    return pending
+
+
+def cancel_pending_checkout(db: Session, user: User, checkout_id: int):
+    """Cancel a *pending* check-out transaction and release reservations."""
+    tx: Transaction | None = db.get(Transaction, checkout_id)
+    if not tx or tx.type != TxType.check_out:
+        raise ValueError("Checkout not found")
+    if tx.user_id != user.id:
+        raise ValueError("Checkout belongs to a different user")
+    if tx.status != TransactionStatus.pending:
+        raise ValueError("Checkout is not pending")
+
+    _release_reserved_packages(tx)
+    tx.status = TransactionStatus.cancelled
+
+    db.commit()
+    db.refresh(tx)
+    return tx
