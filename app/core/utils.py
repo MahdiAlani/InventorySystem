@@ -1,3 +1,4 @@
+from email import contentmanager
 import win32print
 
 import sys
@@ -13,35 +14,24 @@ from app.models.product import Product
 from email.message import EmailMessage
 
 def send_email(to_addrs, subject, body):
-    smtp_host = os.getenv("SMTP_HOST")
-    smtp_port = int(os.getenv("SMTP_PORT", 587))
-    username  = os.getenv("SMTP_USER")
-    password  = os.getenv("SMTP_PASS")
+    from_email = os.getenv("SMTP_EMAIL")
+    from_password = os.getenv("SMTP_PASSWORD")
 
-    if not all([smtp_host, username, password]):
+    if not all([from_email, from_password]):
         raise RuntimeError("Missing SMTP configuration in env variables")
+    
+    from_email = cast(str, from_email)
+    from_password = cast(str, from_password)
 
-    smtp_host = cast(str, smtp_host)
-    username  = cast(str, username)
-    password  = cast(str, password)
+    server = smtplib.SMTP("smtp.office365.com", 587)
+    server.starttls()
+    server.login(from_email, from_password)
 
     # Build the message
-    msg = EmailMessage()
-    msg["From"]    = username
-    msg["To"]      = (", ".join(to_addrs)
-                      if isinstance(to_addrs, (list, tuple))
-                      else to_addrs)
-    msg["Subject"] = subject
-    msg.set_content(body)
+    content = f"Subject: {subject}\n\n{body}"
+    server.sendmail(from_email, to_addrs, content)
 
-    # connect and authenticate
-    with smtplib.SMTP(smtp_host, smtp_port) as smtp:
-        smtp.ehlo()
-        smtp.starttls()
-        smtp.login(username, password)
-        smtp.send_message(msg)
-
-    print(f"Sent email to {msg['To']} via {smtp_host}:{smtp_port}")
+    print(f"Sent email to {to_addrs}.")
 
 PRINTER_NAME = r"ZDesigner ZD220-203dpi ZPL"
 LABEL_WIDTH_DOTS  = 406   # 51 mm × 8 dots/mm
