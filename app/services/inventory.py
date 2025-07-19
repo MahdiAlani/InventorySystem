@@ -20,6 +20,9 @@ from app.core.utils import print_batch
 from app.core.security import NotFoundError
 from app.models.user import User as UserModel
 from datetime import datetime
+from fastapi.responses import Response
+from app.core.label_pdf import generate_label_pdf
+import os
 
 # -------------------------------------------------
 # Stock utilities
@@ -181,8 +184,18 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
     db.commit()
     db.refresh(batch)
 
-    # Print labels
-    print_batch(batch.transaction_lines)
+    # # Print labels
+    # print_batch(batch.transaction_lines)
+    # Save pdf labels to a folder
+
+    # Create labels folder if it doesn't exist
+    os.makedirs("labels", exist_ok=True)
+
+    for line in batch.transaction_lines:
+        pdf_bytes = generate_label_pdf(line.package)
+        
+        with open(f"labels/{line.package.barcode}.pdf", "wb") as f:
+            f.write(pdf_bytes)
 
     return batch
 

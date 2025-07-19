@@ -1,6 +1,6 @@
 from email import contentmanager
-import win32print
 
+# import win32print
 import sys
 import os
 import smtplib
@@ -78,17 +78,17 @@ def print_label(package: Package):
     print(package.barcode)
     payload = _zpl_for(package)
 
-    # Open the printer in RAW mode
-    hPrinter = win32print.OpenPrinter(PRINTER_NAME)
-    try:
-        # Start a raw document
-        job   = win32print.StartDocPrinter(hPrinter, 1, ("Zebra print", "", "RAW"))
-        win32print.StartPagePrinter(hPrinter)
-        win32print.WritePrinter(hPrinter, payload)
-        win32print.EndPagePrinter(hPrinter)
-        win32print.EndDocPrinter(hPrinter)
-    finally:
-        win32print.ClosePrinter(hPrinter)
+    # # Open the printer in RAW mode
+    # hPrinter = win32print.OpenPrinter(PRINTER_NAME)
+    # try:
+    #     # Start a raw document
+    #     job   = win32print.StartDocPrinter(hPrinter, 1, ("Zebra print", "", "RAW"))
+    #     win32print.StartPagePrinter(hPrinter)
+    #     win32print.WritePrinter(hPrinter, payload)
+    #     win32print.EndPagePrinter(hPrinter)
+    #     win32print.EndDocPrinter(hPrinter)
+    # finally:
+    #     win32print.ClosePrinter(hPrinter)
 
 def print_batch(lines: list[TransactionLine]):
     for line in lines:
