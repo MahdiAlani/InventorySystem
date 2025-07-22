@@ -113,6 +113,7 @@ def get_user_id_from_cookies(request: Request) -> tuple[Optional[int], Optional[
     print("--------------------------------")
     if access_token:
         try:
+            print("verify_token")
             user_id = verify_token(access_token, "access")
             print("user_id")
             print(user_id)
@@ -128,6 +129,7 @@ def get_user_id_from_cookies(request: Request) -> tuple[Optional[int], Optional[
     print("--------------------------------")
     if refresh_token:
         try:
+            print("verify_token")
             user_id = verify_token(refresh_token, "refresh")
             new_access_token = create_access_token(user_id)
             print("user_id")
