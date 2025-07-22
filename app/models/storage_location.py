@@ -1,4 +1,4 @@
-from sqlalchemy import String, Float, UniqueConstraint
+from sqlalchemy import String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, PKMixin
 
@@ -6,7 +6,7 @@ class StorageLocation(Base, PKMixin):
     __tablename__ = "storage_locations"
 
     name: Mapped[str]   = mapped_column(String(100), nullable=False)
-    temperature: Mapped[float] = mapped_column(Float, nullable=False)
+    description: Mapped[str] = mapped_column(String(255), nullable=True)
 
     __table_args__ = (UniqueConstraint("name", name="uq_storage_location_name"),)
 

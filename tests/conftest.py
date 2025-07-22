@@ -93,7 +93,6 @@ def seed_test_data(db):
     # Create test storage location
     location = StorageLocation(
         name="TEST_LOC",
-        temperature=20.0  # Room temperature in Celsius
     )
     db.add(location)
     db.flush()
