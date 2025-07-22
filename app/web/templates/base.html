@@ -10,6 +10,9 @@
   <!-- Tagify -->
   <link rel="stylesheet" href="https://unpkg.com/@yaireo/tagify/dist/tagify.css" />
   <script src="https://unpkg.com/@yaireo/tagify"></script>
+  <!-- TomSelect -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select/dist/css/tom-select.css" />
+  <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
   <script src="https://unpkg.com/htmx.org@1.9.10"></script>
   <script type="module" src="{{ url_for('static', path='js/app.js') }}"></script>
   <script src="https://unpkg.com/hyperscript.org@0.9.7"></script>
@@ -50,7 +53,7 @@
         <nav class="flex items-center gap-4">
           <a href="/stock" class="px-4 py-2 rounded-md hover:bg-white/10">Stock</a>
           {% if is_admin %}
-          <a href="/reports" class="px-4 py-2 rounded-md hover:bg-white/10">Reports</a>
+          <a href="/admin" class="px-4 py-2 rounded-md hover:bg-white/10">Admin</a>
           {% endif %}
           <a href="/logout" class="px-4 py-2 rounded-md bg-[#9EC882] hover:bg-[#8bb472] font-medium">Sign out</a>
         </nav>

@@ -382,15 +382,15 @@ def stock_page(
         },
     )
 
-@router.get("/reports", response_class=HTMLResponse)
-def reports_page(request: Request, user: User = Depends(get_current_user)):
-    """Placeholder reports page."""
+@router.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request, user: User = Depends(get_current_user)):
+    """Placeholder admin page."""
     from app.models.enums import UserRole
     if user.role != UserRole.admin:
         # Non-admin users get a 403 Forbidden response
         raise HTTPException(status_code=403, detail="Forbidden")
 
-    return templates.TemplateResponse("reports.html", {"request": request, "is_admin": True}) 
+    return templates.TemplateResponse("admin.html", {"request": request, "is_admin": True}) 
 
 @router.post("/login")
 async def login_submit(
