@@ -107,7 +107,10 @@ def get_user_id_from_cookies(request: Request) -> tuple[Optional[int], Optional[
     """
 
     # First try the access token
+    print("get_user_id_from_cookies")
     access_token = request.cookies.get("access_token")
+    print("--------------------------------")
+    print(access_token)
     if access_token:
         try:
             user_id = verify_token(access_token, "access")
@@ -117,6 +120,8 @@ def get_user_id_from_cookies(request: Request) -> tuple[Optional[int], Optional[
 
     # Next attempt using refresh token
     refresh_token = request.cookies.get(REFRESH_TOKEN_KEY)
+    print("--------------------------------")
+    print(refresh_token)
     if refresh_token:
         try:
             user_id = verify_token(refresh_token, "refresh")
@@ -139,9 +144,7 @@ def get_current_user(
     It relies on :pyfunc:`get_user_id_from_cookies` to validate and silently
     refresh tokens, guaranteeing a seamless experience for the user.
     """
-
     user_id, new_token = get_user_id_from_cookies(request)
-    print(user_id)
 
     if user_id is None:
         raise HTTPException(
