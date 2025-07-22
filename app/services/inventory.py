@@ -23,6 +23,7 @@ from datetime import datetime
 from fastapi.responses import Response
 from app.core.label_pdf import generate_label_pdf
 import os
+from app.services.notifications import notify_low_stock
 
 # -------------------------------------------------
 # Stock utilities
@@ -310,6 +311,11 @@ def finalize_checkout(
         # Clear reservation
         pkg.reserved_by_id = None
         pkg.reserved_at = None
+
+    # Check if any products need reorder alerts
+    affected_products = {line.package.lot.product for line in tx.transaction_lines}
+    for product in affected_products:
+        notify_low_stock(db, product)
 
     db.commit()
     db.refresh(tx)

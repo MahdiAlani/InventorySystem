@@ -5,51 +5,15 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 import pandas as pd
 from datetime import datetime, timezone
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, declarative_base
+from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.storage_location import StorageLocation
+from app.models.category import Category
+from app.models.product import Product
+from app.models.unit_of_measure import UnitOfMeasure
 
 # Create a new engine and base just for seeding
 engine = create_engine(settings.sqlite_path, echo=False)
-Base = declarative_base()
-
-# Define minimal models for seeding
-class UnitOfMeasure(Base):
-    __tablename__ = "unit_of_measures"
-    
-    from sqlalchemy import Integer, String
-    from sqlalchemy.orm import Mapped, mapped_column
-    
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    label: Mapped[str] = mapped_column(String(40), nullable=False)
-
-class Category(Base):
-    __tablename__ = "categories"
-    
-    from sqlalchemy import Integer, String
-    from sqlalchemy.orm import Mapped, mapped_column
-    
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    name: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
-
-class Product(Base):
-    __tablename__ = "products"
-    
-    from sqlalchemy import Integer, String, Text, ForeignKey, DateTime
-    from sqlalchemy.orm import Mapped, mapped_column
-    
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    name: Mapped[str] = mapped_column(String(200), nullable=False)
-    ref: Mapped[str] = mapped_column(String(100), nullable=False)
-    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True, nullable=False)
-    supplier: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
-    reorder_threshold: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    units_per_package: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    uom_id: Mapped[int] = mapped_column(ForeignKey("unit_of_measures.id", ondelete="RESTRICT"), nullable=False)
-    storage_temp: Mapped[str] = mapped_column(String(40), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 # Read the transformed data
 df = pd.read_excel("scripts/transformed_data.xlsx")
@@ -74,7 +38,7 @@ def seed_database():
         categories = {}
         for category in df['standardized_category'].unique():
             if pd.notna(category):
-                cat = Category(name=category)
+                cat = Category(name=category, email_list="")
                 session.add(cat)
                 session.flush()  # Get the ID
                 categories[category] = cat
@@ -111,10 +75,7 @@ def seed_database():
         print("\nCreating Storage Locations...")
         storage_location = StorageLocation(
             name="Fake Storage Location",
-            temperature="Room Temperature",
-            description="Fake Storage Location",
-            created_at=now,
-            updated_at=now
+            temperature="25"
         )
         session.add(storage_location)
         session.flush()

@@ -16,6 +16,8 @@ class Product(Base, PKMixin, TimestampMixin):
     uom_id:            Mapped[int]        = mapped_column(ForeignKey("unit_of_measures.id", ondelete="RESTRICT"), nullable=False)
     storage_temp:      Mapped[str]        = mapped_column(String(40), nullable=False)
     description:       Mapped[str | None] = mapped_column(Text, nullable=False)
+    # Comma-separated list of email addresses to notify when lots for this product expire
+    email_list:        Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (
         CheckConstraint("reorder_threshold >= 0", name="item_reorder_nonneg"),

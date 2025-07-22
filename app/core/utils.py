@@ -1,5 +1,3 @@
-from email import contentmanager
-
 # import win32print
 import sys
 import os

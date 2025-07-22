@@ -7,9 +7,32 @@
   <meta http-equiv="Expires" content="0" />
   <title>{% block title %}{% endblock %} – Lab Inventory</title>
   <link href="{{ url_for('static', path='css/main.css') }}" rel="stylesheet" />
+  <!-- Tagify -->
+  <link rel="stylesheet" href="https://unpkg.com/@yaireo/tagify/dist/tagify.css" />
+  <script src="https://unpkg.com/@yaireo/tagify"></script>
   <script src="https://unpkg.com/htmx.org@1.9.10"></script>
   <script type="module" src="{{ url_for('static', path='js/app.js') }}"></script>
   <script src="https://unpkg.com/hyperscript.org@0.9.7"></script>
+  <script>
+    /* Initialise Tagify on any email tag input; works for initial load and HTMX swaps */
+    function initTagifyEmailInputs(root = document) {
+      root.querySelectorAll('input.tagify-email:not(.tagify-initialised)')?.forEach(el => {
+        new Tagify(el, {
+          pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+          delimiters: ",",
+          dropdown: { enabled: 0 }
+        });
+        el.classList.add('tagify-initialised');
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => initTagifyEmailInputs());
+    document.body.addEventListener('htmx:afterSwap', evt => {
+      if (evt.detail.target) {
+        initTagifyEmailInputs(evt.detail.target);
+      }
+    });
+  </script>
 </head>
 <body class="bg-[#F3F4F6] text-gray-900 min-h-screen flex flex-col">
 

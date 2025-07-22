@@ -34,11 +34,7 @@ templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
 router = APIRouter()
 
-# ---------------------------------------------------------------------------
 # Product detail (HTMX) & creation (admin only)
-# ---------------------------------------------------------------------------
-
-
 @router.get("/product/{product_id}/detail", response_class=HTMLResponse)
 def product_detail(
     request: Request,
@@ -71,6 +67,7 @@ def product_update(
     uom_id: int = Form(...),
     storage_temp: str = Form(...),
     description: str | None = Form(None),
+    email_list: str | None = Form(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -89,6 +86,7 @@ def product_update(
             uom_id=uom_id,
             storage_temp=storage_temp,
             description=description,
+            email_list=email_list,
         ),
         db=db,
     )
@@ -126,6 +124,7 @@ def product_new(
     supplier: str = Form(...),
     storage_temp: str = Form(...),
     description: str = Form(...),
+    email_list: str | None = Form(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -152,6 +151,7 @@ def product_new(
         uom_id=uom.id,
         storage_temp=storage_temp,
         description=description,
+        email_list=email_list,
     )
 
     create_product(payload, db)
@@ -159,10 +159,6 @@ def product_new(
     return toast_response("Product added successfully!", redirect="/stock")
 
 # home
-# ---------------------------------------------------------------------------
-# Dashboard - Transactions table
-# ---------------------------------------------------------------------------
-
 
 @router.get("/", response_class=HTMLResponse)
 def index(
@@ -174,16 +170,11 @@ def index(
 ):
     """Render dashboard with paginated + sortable transactions table."""
 
-    # ---------------------------------------------------------------------
-    # Pagination params
-    # ---------------------------------------------------------------------
     LIMIT = 25  # rows per page
     page = max(page, 1)
     offset = (page - 1) * LIMIT
 
-    # ---------------------------------------------------------------------
     # Sorting
-    # ---------------------------------------------------------------------
     sort_field = "date"
     sort_dir = "desc"
 
@@ -213,11 +204,9 @@ def index(
     else:
         order_col = order_col.asc()
 
-    # ---------------------------------------------------------------------
     # Query transactions with their related data (user and lines → package → lot → product → uom).
     # We purposely eager-load everything so we can aggregate in Python without incurring
     # N + 1 queries.
-    # ---------------------------------------------------------------------
     from sqlalchemy.orm import joinedload
 
     q = (
@@ -232,12 +221,10 @@ def index(
         )
     )
 
-    # ------------------------------------------------------------------
     # Build Python list so that each *transaction* becomes one row.
     # We aggregate the quantity across all its lines and, for display
     # purposes, take the first product/lot. If a transaction spans
     # multiple products/lots we label the field as “Multiple”.
-    # ------------------------------------------------------------------
     txs = q.all()
 
     rows: list[dict] = []
@@ -296,9 +283,7 @@ def index(
             }
         )
 
-    # ------------------------------------------------------------------
     # Sorting (performed in Python since we now have aggregated rows)
-    # ------------------------------------------------------------------
     def sort_key(r):
         match sort_field:
             case "product":
@@ -324,9 +309,7 @@ def index(
         "limit": LIMIT,
     }
 
-    # ------------------------------------------------------------------
     # Pending check-outs for banner display (per-user)
-    # ------------------------------------------------------------------
     pending_txs = list_user_pending_checkouts(db, user.id)
     import datetime as _dt
     banners: list[dict] = []

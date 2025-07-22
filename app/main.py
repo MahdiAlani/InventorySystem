@@ -2,6 +2,7 @@ from fastapi import FastAPI, Depends, Request
 from fastapi.responses import RedirectResponse, JSONResponse
 from contextlib import asynccontextmanager
 from app.db.sqlite import init_db
+from app.core.scheduler import start_scheduler, shutdown_scheduler, run_initial_checks
 from app.routers import public_routers, protected_routers, web_router
 from app.core.security import get_current_user
 from fastapi.staticfiles import StaticFiles
@@ -10,10 +11,18 @@ from app.middleware.auth_guard import AuthGuard
 from app.core.toast import toast_response
 from fastapi import HTTPException
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()  # sync
+
+    # Run one-off checks then start background scheduler
+    run_initial_checks()
+    start_scheduler()
+
     yield
+
+    shutdown_scheduler()
 
 
 app = FastAPI(

@@ -5,6 +5,8 @@ from sqlite3 import Connection as SQLite3Connection
 from typing import Any, Generator
 from app.core.config import settings
 from app.models.base import Base
+from sqlalchemy import text
+
 
 @event.listens_for(Engine, "connect")
 def set_sqlite_pragma(dbapi_connection, connection_record):
@@ -12,6 +14,29 @@ def set_sqlite_pragma(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
+
+
+def _ensure_column(conn, table: str, column: str, ddl: str) -> None:
+    """Add *column* to *table* if it doesn't already exist (SQLite only).
+
+    Parameters
+    ----------
+    conn : sqlalchemy.engine.Connection
+        Active DB connection.
+    table : str
+        Table name.
+    column : str
+        Column to verify.
+    ddl : str
+        SQL fragment for column definition used in ALTER TABLE command,
+        e.g. "BOOLEAN NOT NULL DEFAULT 0".
+    """
+
+    cur = conn.execute(text(f"PRAGMA table_info({table})"))
+    cols = {row[1] for row in cur.fetchall()}
+    if column not in cols:
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+
 
 engine = create_engine(
     settings.sqlite_path,
@@ -24,6 +49,15 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
+
+    # ------------------------------------------------------------------
+    # Lightweight migrations – add new columns if missing (SQLite only)
+    # ------------------------------------------------------------------
+    with engine.begin() as conn:
+        # lots.notified BOOLEAN NOT NULL DEFAULT 0
+        _ensure_column(conn, "lots", "notified", "BOOLEAN NOT NULL DEFAULT 0")
+        # products.email_list TEXT NULL
+        _ensure_column(conn, "products", "email_list", "TEXT")
 
 
 def get_db() -> Generator[Session, Any, Any]:

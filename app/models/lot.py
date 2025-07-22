@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import String, Integer, Date, ForeignKey, CheckConstraint, Index, UniqueConstraint
+from sqlalchemy import String, Integer, Date, Boolean, ForeignKey, CheckConstraint, Index, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, PKMixin
@@ -13,6 +13,8 @@ class Lot(Base, PKMixin, TimestampMixin):
     product_id:           Mapped[int]        = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True, nullable=False)
     storage_location_id:  Mapped[int]        = mapped_column(ForeignKey("storage_locations.id", ondelete="RESTRICT"), nullable=False)
     expiration_date:      Mapped[date]       = mapped_column(Date, nullable=False, index=True)
+    # Flag indicating whether expiry notification has already been sent
+    notified:             Mapped[bool]       = mapped_column(Boolean, nullable=False, default=False)
 
     __table_args__ = (
         UniqueConstraint("product_id", "serial", name="uq_lot_product_serial"),

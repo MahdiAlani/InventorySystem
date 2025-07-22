@@ -4,7 +4,7 @@ from fastapi.responses import RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.security import get_user_id_from_cookies
 
-EXEMPT = {"/auth/login", "/login", "/static", "/auth/signup", "/auth/logout", "/logout", "/docs", "/openapi.json"}
+EXEMPT = {"/auth/login", "/login", "/static", "/api/auth/signup", "/auth/signup", "/auth/logout", "/logout", "/docs", "/openapi.json"}
 
 class AuthGuard(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
