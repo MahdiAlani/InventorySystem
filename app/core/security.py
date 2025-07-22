@@ -141,6 +141,7 @@ def get_current_user(
     """
 
     user_id, new_token = get_user_id_from_cookies(request)
+    print(user_id)
 
     if user_id is None:
         raise HTTPException(

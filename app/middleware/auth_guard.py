@@ -8,10 +8,14 @@ EXEMPT = {"/auth/login", "/login", "/static", "/api/auth/signup", "/auth/signup"
 
 class AuthGuard(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        print("AuthGuard")
         p = request.url.path
         # Check if path starts with any exempt path
         if any(p.startswith(exempt) for exempt in EXEMPT):
             return await call_next(request)
+        
+        print("--------------------------------")
+        print(p)
 
         # Resolve user ID from cookies, silently refreshing if needed
         user_id, new_access = get_user_id_from_cookies(request)
