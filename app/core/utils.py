@@ -21,7 +21,7 @@ def send_email(to_addrs, subject, body):
     from_email = cast(str, from_email)
     from_password = cast(str, from_password)
 
-    server = smtplib.SMTP("smtp.office365.com", 587)
+    server = smtplib.SMTP("smtp-mail.outlook.com", 587)
     server.starttls()
     server.login(from_email, from_password)
 

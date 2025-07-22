@@ -3,7 +3,7 @@ import smtplib
 from email.message import EmailMessage
 
 # ── CONFIGURE THESE ───────────────────────────────────────────
-USERNAME = "internal@aquamedlabs.com"
+USERNAME = "info@aquamedlabs.com"
 PASSWORD = "Admin@3541"
 TO_ADDR  = "mahdi.alani73@gmail.com"
 SUBJECT  = "Hello from Python via Outlook SMTP"
