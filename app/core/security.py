@@ -108,36 +108,19 @@ def get_user_id_from_cookies(request: Request) -> tuple[Optional[int], Optional[
 
     # First try the access token
     access_token = request.cookies.get("access_token")
-    print("access_token")
-    print(access_token)
-    print("--------------------------------")
     if access_token:
         try:
-            print("verify_token")
             user_id = verify_token(access_token, "access")
-            print("user_id")
-            print(user_id)
-            print("--------------------------------")
             return user_id, None  # already valid
         except HTTPException:
             pass  # expired/invalid – attempt refresh below
 
     # Next attempt using refresh token
     refresh_token = request.cookies.get(REFRESH_TOKEN_KEY)
-    print("refresh_token")
-    print(refresh_token)
-    print("--------------------------------")
     if refresh_token:
         try:
-            print("verify_token")
             user_id = verify_token(refresh_token, "refresh")
             new_access_token = create_access_token(user_id)
-            print("user_id")
-            print(user_id)
-            print("--------------------------------")
-            print("new_access_token")
-            print(new_access_token)
-            print("--------------------------------")
             return user_id, new_access_token
         except HTTPException:
             pass  # refresh token also invalid
@@ -157,7 +140,6 @@ def get_current_user(
     refresh tokens, guaranteeing a seamless experience for the user.
     """
     user_id, new_token = get_user_id_from_cookies(request)
-    print(user_id)
 
     if user_id is None:
         raise HTTPException(
