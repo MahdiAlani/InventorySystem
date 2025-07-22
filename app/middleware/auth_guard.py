@@ -13,12 +13,14 @@ class AuthGuard(BaseHTTPMiddleware):
         # Check if path starts with any exempt path
         if any(p.startswith(exempt) for exempt in EXEMPT):
             return await call_next(request)
-        
-        print("--------------------------------")
-        print(p)
 
         # Resolve user ID from cookies, silently refreshing if needed
         user_id, new_access = get_user_id_from_cookies(request)
+        print("--------------------------------")
+        print(user_id)
+        print("--------------------------------")
+        print(new_access)
+        print("--------------------------------")
 
         if user_id is None:
             # No valid tokens – redirect to login
