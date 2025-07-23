@@ -15,6 +15,7 @@ class StorageLocationCreate(StorageLocationBase):
 class StorageLocationUpdate(BaseModel):
     """Schema for updating a StorageLocation."""
     name: Optional[str] = Field(None, min_length=1, max_length=100)
+    description: Optional[str] = Field(None, min_length=1, max_length=255)
 
 class StorageLocationRead(StorageLocationBase):
     """Schema for reading StorageLocation data."""

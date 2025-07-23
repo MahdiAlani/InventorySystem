@@ -77,7 +77,7 @@ def create_categories(session: Session, df: DataFrame) -> Dict[str, Category]:
     cats: Dict[str, Category] = {}
     for category in df["standardized_category"].dropna().unique().tolist():
         key = str(category)
-        cat = Category(name=key, email_list="")
+        cat = Category(name=key, email_list=[])
         session.add(cat)
         session.flush()
         cats[key] = cat

@@ -15,11 +15,9 @@ router = APIRouter(prefix="/references", tags=["references"])
 @router.get("/locations", response_model=list[StorageLocationRead])
 def list_locations(
     name: str | None = None,
-    min_temp: float | None = None,
-    max_temp: float | None = None,
     db: Session = Depends(get_db),
 ):
-    return list_locations_service(name, min_temp, max_temp, db)
+    return list_locations_service(name, db)
 
 # List units of measure
 @router.get("/uoms", response_model=list[UnitOfMeasureRead])

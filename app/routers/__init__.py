@@ -7,6 +7,7 @@ from app.routers.product import router as product_router
 from app.routers.lot import router as lot_router
 from app.routers.package import router as package_router
 from app.routers.transactions import router as transactions_router
+from app.routers.admin import router as admin_router
 from app.web.routers import router as web_router
 
 # Public routes (no auth required)
@@ -23,6 +24,7 @@ protected_routers = [
     lot_router,
     package_router,
     transactions_router,
+    admin_router,
 ]
 
 __all__ = ["public_routers", "protected_routers", "web_router"]

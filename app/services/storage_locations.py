@@ -15,3 +15,42 @@ def list_locations(
     if name:
         query = query.filter(StorageLocation.name.ilike(f"%{name}%"))
     return query.order_by(StorageLocation.name).all()
+
+
+# New: Create location
+from fastapi import HTTPException, status
+from app.schemas.storage_location import StorageLocationCreate, StorageLocationUpdate
+
+
+def create_location(data: StorageLocationCreate, db: Session = Depends(get_db)):
+    """Create a new storage location."""
+
+    # Ensure name uniqueness
+    existing = db.query(StorageLocation).filter(StorageLocation.name.ilike(data.name)).first()
+    if existing:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Location name already exists")
+
+    location = StorageLocation(**data.model_dump())
+    db.add(location)
+    db.commit()
+    db.refresh(location)
+    return location
+
+
+def update_location(location_id: int, data: StorageLocationUpdate, db: Session = Depends(get_db)):
+    """Update an existing storage location by ID."""
+    location: StorageLocation | None = db.get(StorageLocation, location_id)
+    if not location:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage location not found")
+
+    # If name changed, ensure uniqueness
+    if data.name and data.name.lower() != location.name.lower():
+        if db.query(StorageLocation).filter(StorageLocation.name.ilike(data.name)).first():
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Location name already exists")
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(location, field, value)
+    db.add(location)
+    db.commit()
+    db.refresh(location)
+    return location
