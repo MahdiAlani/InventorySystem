@@ -22,6 +22,9 @@ def signup(
 ):
     """Register a new user."""
 
+    # clean email
+    user_data.email = user_data.email.lower()
+
     # Check if the user already exists
     if db.query(User).filter(User.email == user_data.email).first():
         raise HTTPException(
@@ -52,7 +55,7 @@ def login(
     db: Session = Depends(get_db)
 ):
     """Authenticate user and return access token."""
-    user = db.query(User).filter(User.email == form_data.username).first()
+    user = db.query(User).filter(User.email == form_data.username.lower()).first()
     if not user or not verify_password(form_data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

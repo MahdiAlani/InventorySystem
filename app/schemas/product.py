@@ -13,9 +13,7 @@ class ProductBase(BaseModel):
     uom_id:            int
     storage_temp:      str = Field(..., min_length=1)
     description:       Optional[str] = None
-    # Optional comma-separated list of emails to notify on lot expiry
-    email_list:        Optional[str] = None
-
+    price:             float = 0
 
 class ProductCreate(ProductBase):
     """Schema for creating a new product"""
@@ -30,8 +28,7 @@ class ProductUpdate(BaseModel):
     uom_id:            Optional[int] = None
     storage_temp:      Optional[str] = Field(None, min_length=1)
     description:       Optional[str] = None
-    email_list:        Optional[str] = None
-
+    price:             Optional[float] = None
 
 class ProductRead(ProductBase):
     """Schema for reading product data"""

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, date
 from sqlalchemy import (
     Integer,
     String,
@@ -8,6 +8,7 @@ from sqlalchemy import (
     Enum,
     DateTime,
     Index,
+    Date,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,6 +24,8 @@ class Package(Base, PKMixin, TimestampMixin):
     barcode:            Mapped[str]            = mapped_column(String(150), nullable=False, unique=True, index=True,)
     units_remaining:    Mapped[int]            = mapped_column(Integer, nullable=False)
     storage_location_id:Mapped[int]            = mapped_column(ForeignKey("storage_locations.id", ondelete="RESTRICT"), nullable=False)
+    temp_on_arrival:    Mapped[str | None]     = mapped_column(String(40))
+    expiration_date:    Mapped[date | None]    = mapped_column(Date, nullable=True, index=True)
     status:             Mapped[PackageStatus]  = mapped_column(Enum(PackageStatus, name="package_status"), nullable=False, default=PackageStatus.stock)
     reserved_by_id:     Mapped[int | None]     = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     reserved_at:        Mapped[datetime | None]= mapped_column(DateTime(timezone=True))

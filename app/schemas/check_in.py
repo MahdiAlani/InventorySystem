@@ -6,10 +6,10 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class CheckInLine(BaseModel):
     product_id:    int   = Field(..., gt=0)
-    lot_number:    str   = Field(..., min_length=1, max_length=50)
+    lot_number:    Optional[str] = None
     quantity:      int   = Field(..., gt=0)
     storage_location_id: int = Field(..., gt=0)
-    expiration:    date
+    expiration:    Optional[date] = None
 
 class CheckInBatch(BaseModel):
     note: Optional[str] = Field(None, max_length=200)

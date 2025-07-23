@@ -50,6 +50,7 @@ def product_detail(
             "request": request,
             "product": product,
             "editable": editable,
+            "is_authenticated": True,
         },
     )
 
@@ -99,6 +100,7 @@ def product_update(
             "request": request,
             "product": product,
             "editable": False,
+            "is_authenticated": True,
         },
     )
 
@@ -111,7 +113,7 @@ def product_new_form(
     from app.models.enums import UserRole
     if user.role != UserRole.admin:
         raise HTTPException(status_code=403, detail="Forbidden")
-    return templates.TemplateResponse("product_new.html", {"request": request, "is_admin": True})
+    return templates.TemplateResponse("product_new.html", {"request": request, "is_admin": True, "is_authenticated": True})
 
 
 @router.post("/product/new")
@@ -338,6 +340,7 @@ def index(
             "sort_dir": sort_dir,
             "is_admin": user.role.value == "admin",
             "pending_tx": banners,
+            "is_authenticated": True,
         },
     )
 
@@ -359,7 +362,7 @@ def login_get(request: Request, access: str = Cookie(None, alias="access_token")
         except HTTPException:
             pass
 
-    response = templates.TemplateResponse("login.html", {"request": request})
+    response = templates.TemplateResponse("login.html", {"request": request, "is_authenticated": False})
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
@@ -379,6 +382,7 @@ def stock_page(
             "request": request,
             "products": prod_rows,
             "is_admin": user.role.value == "admin",
+            "is_authenticated": True,
         },
     )
 
@@ -390,7 +394,7 @@ def admin_page(request: Request, user: User = Depends(get_current_user)):
         # Non-admin users get a 403 Forbidden response
         raise HTTPException(status_code=403, detail="Forbidden")
 
-    return templates.TemplateResponse("admin.html", {"request": request, "is_admin": True}) 
+    return templates.TemplateResponse("admin.html", {"request": request, "is_admin": True, "is_authenticated": True}) 
 
 @router.post("/login")
 async def login_submit(
@@ -478,6 +482,7 @@ def check_in_form(request: Request, db: Session = Depends(get_db), user: User = 
             "products": products,
             "locations": locations,
             "is_admin": user.role.value == "admin",
+            "is_authenticated": True,
         },
     )
 
@@ -487,10 +492,10 @@ def check_in_form(request: Request, db: Session = Depends(get_db), user: User = 
 def check_in_confirm(
     request: Request,
     product_id: List[int] = Form(...),
-    lot_number: List[str] = Form(...),
+    lot_number: List[str] | None = Form(None),
     quantity: List[int] = Form(...),
     storage_location_id: List[int] = Form(...),
-    expiration: List[str] = Form(...),
+    expiration: List[str] | None = Form(None),
     note: str | None = Form(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -500,10 +505,10 @@ def check_in_confirm(
     count = len(product_id)
     if not (
         count
-        and len(lot_number) == count
         and len(quantity) == count
         and len(storage_location_id) == count
-        and len(expiration) == count
+        and (lot_number is None or len(lot_number) == count)
+        and (expiration is None or len(expiration) == count)
     ):
         raise HTTPException(status_code=400, detail="Malformed submission – mismatched field lengths")
 
@@ -511,15 +516,18 @@ def check_in_confirm(
 
     lines: list[CheckInLine] = []
     for i in range(count):
-        try:
-            exp_date = date.fromisoformat(expiration[i])
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid expiration date")
+
+        exp_date = None
+        if expiration and expiration[i]:
+            try:
+                exp_date = date.fromisoformat(expiration[i])
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid expiration date")
 
         lines.append(
             CheckInLine(
                 product_id=product_id[i],
-                lot_number=lot_number[i],
+                lot_number=lot_number[i] if lot_number else None,
                 quantity=quantity[i],
                 storage_location_id=storage_location_id[i],
                 expiration=exp_date,
@@ -552,6 +560,7 @@ def check_out_form(request: Request, db: Session = Depends(get_db), user: User =
             "request": request,
             "products": products,
             "is_admin": user.role.value == "admin",
+            "is_authenticated": True,
         },
     )
 
@@ -631,6 +640,7 @@ def check_out_pick(
             "checkout_id": checkout_id,
             "packages": packages,
             "is_admin": user.role.value == "admin",
+            "is_authenticated": True,
         },
     )
 
@@ -682,6 +692,7 @@ def check_out_cancel(
                 "minutes_left": 0,
             },
             "state": "cancelled",
+            "is_authenticated": True,
         },
     )
 
@@ -707,6 +718,7 @@ def product_panel(
             "is_admin": editable,
             "categories": categories,
             "uoms": uoms,
+            "is_authenticated": True,
         },
     )
 
@@ -722,7 +734,6 @@ def product_lot_rows(
     lots = (
         db.query(Lot)
         .filter(Lot.product_id == product.id)
-        .order_by(Lot.expiration_date.asc())
         .all()
     )
     rows: list[dict] = []
@@ -733,13 +744,20 @@ def product_lot_rows(
             if pkg.status == PackageStatus.stock and pkg.units_remaining > 0
         )
         from datetime import date, timedelta
-        delta = lot.expiration_date - date.today()
-        expiring = 0 < delta.days <= 30
-        expired = delta.days <= 0
+        # Determine earliest package expiry within this lot
+        expiries = [pkg.expiration_date for pkg in lot.packages if pkg.expiration_date]
+        earliest_exp = min(expiries) if expiries else None
+        if earliest_exp:
+            delta = earliest_exp - date.today()
+            expiring = 0 < delta.days <= 30
+            expired = delta.days <= 0
+        else:
+            expiring = False
+            expired = False
         rows.append(
             {
                 "serial": lot.serial,
-                "expiry": lot.expiration_date,
+                "expiry": earliest_exp.isoformat() if earliest_exp else "",
                 "packages": pkg_count,
                 "units_per_package": product.units_per_package,
                 "location": lot.storage_location.name,
@@ -754,6 +772,7 @@ def product_lot_rows(
             "request": request,
             "rows": rows,
             "is_admin": request.state.user.role == "admin" if hasattr(request.state, "user") else False,
+            "is_authenticated": True,
         },
     ) 
 
@@ -766,10 +785,10 @@ def product_lot_rows(
 def check_in_print(
     request: Request,
     product_id: List[int] = Form(...),
-    lot_number: List[str] = Form(...),
+    lot_number: List[str] | None = Form(None),
     quantity: List[int] = Form(...),
     storage_location_id: List[int] = Form(...),
-    expiration: List[str] = Form(...),
+    expiration: List[str] | None = Form(None),
     note: str | None = Form(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -784,10 +803,10 @@ def check_in_print(
     count = len(product_id)
     if not (
         count
-        and len(lot_number) == count
         and len(quantity) == count
         and len(storage_location_id) == count
-        and len(expiration) == count
+        and (lot_number is None or len(lot_number) == count)
+        and (expiration is None or len(expiration) == count)
     ):
         raise HTTPException(status_code=400, detail="Malformed submission – mismatched field lengths")
 
@@ -796,15 +815,17 @@ def check_in_print(
 
     lines: list[CheckInLine] = []
     for i in range(count):
-        try:
-            exp_date = date.fromisoformat(expiration[i])
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid expiration date")
+        exp_date = None
+        if expiration and expiration[i]:
+            try:
+                exp_date = date.fromisoformat(expiration[i])
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid expiration date")
 
         lines.append(
             CheckInLine(
                 product_id=product_id[i],
-                lot_number=lot_number[i],
+                lot_number=lot_number[i] if lot_number else None,
                 quantity=quantity[i],
                 storage_location_id=storage_location_id[i],
                 expiration=exp_date,

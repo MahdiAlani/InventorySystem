@@ -1,4 +1,4 @@
-from sqlalchemy import String, Integer, Text, ForeignKey, CheckConstraint
+from sqlalchemy import String, Integer, Text, ForeignKey, CheckConstraint, Float
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, PKMixin
@@ -16,6 +16,7 @@ class Product(Base, PKMixin, TimestampMixin):
     uom_id:            Mapped[int]        = mapped_column(ForeignKey("unit_of_measures.id", ondelete="RESTRICT"), nullable=False)
     storage_temp:      Mapped[str]        = mapped_column(String(40), nullable=False)
     description:       Mapped[str | None] = mapped_column(Text, nullable=False)
+    price:             Mapped[float]      = mapped_column(Float, nullable=False, default=0)
     # Comma-separated list of email addresses to notify when lots for this product expire
     email_list:        Mapped[str | None] = mapped_column(Text, nullable=True)
 

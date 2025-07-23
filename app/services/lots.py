@@ -18,7 +18,7 @@ def list_lots(
         query = query.filter(Lot.product_id == product_id)
     if serial:
         query = query.filter(Lot.serial.ilike(f"%{serial}%"))
-    return query.order_by(Lot.expiration_date).all()
+    return query.order_by(Lot.serial).all()
 
 def create_lot(data: LotCreate, db: Session = Depends(get_db)):
     """Create a new lot."""

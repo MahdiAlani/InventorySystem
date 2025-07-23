@@ -124,25 +124,21 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
         if not storage_location:
             raise NotFoundError(f"Storage location {line.storage_location_id} not found")
 
-        # Find lot
+        serial_val = line.lot_number or f"UNSPEC-{line.product_id}"
         lot = (
             db.query(Lot)
               .filter_by(
                   product_id=line.product_id,
-                  serial=line.lot_number,
+                  serial=serial_val,
               )
               .one_or_none()
         )
 
-        # Upsert lot
-        if lot:
-            # Keep the earliest expiration date for safety
-            lot.expiration_date = min(lot.expiration_date, line.expiration)
-        else:
+        # Upsert lot (no expiry stored on lot anymore)
+        if not lot:
             lot = Lot(
                 product_id=line.product_id,
-                serial=line.lot_number,
-                expiration_date=line.expiration,
+                serial=(line.lot_number or f"UNSPEC-{line.product_id}"),
                 storage_location_id=line.storage_location_id,
             )
             db.add(lot)
@@ -155,7 +151,7 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
         ) or 0
         seq = last_seq + 1
 
-        # Spawn new Package rows & barcodes
+        # Spawn new Package rows & barcodes (all share same expiry, may be None)
         for cur_seq in range(seq, seq + line.quantity):
             barcode = f"{lot.product_id}-{lot.serial}-{cur_seq:02}"
             pkg = Package(
@@ -165,6 +161,8 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
                 lot=lot,
                 storage_location_id=line.storage_location_id,
                 status=PackageStatus.stock,
+                temp_on_arrival=line.temp_on_arrival,
+                expiration_date=line.expiration,
             )
             db.add(pkg)
             
@@ -240,7 +238,7 @@ def prepare_checkout(
         candidates = (
             base_q.order_by(
                 (Package.units_remaining < product.units_per_package).desc(),  # opened first
-                Lot.expiration_date.asc(),
+                Package.expiration_date.asc(),
                 Package.seq.asc(),
             )
             .all()

@@ -2,11 +2,11 @@ from datetime import date
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
-from app.models.lot import Lot
 from app.models.enums import PackageStatus
 from app.models.package import Package
 from app.core.utils import send_email
 from app.models.product import Product
+from app.models.lot import Lot
 
 
 def _parse_emails(raw: str | None) -> list[str]:
@@ -22,42 +22,49 @@ def _parse_emails(raw: str | None) -> list[str]:
 
 
 def notify_expired_lots(db: Session) -> None:
-    """Mark packages of expired lots as *expired* and send notification emails.
+    """Mark expired *packages* as `expired` and send notification emails.
 
-    This function is idempotent — each *Lot* is only notified once thanks to the
-    `notified` flag. Packages belonging to the lot are also marked as expired so
-    they no longer appear in stock queries.
+    The function is idempotent: only packages currently in *stock* and whose
+    expiry date has passed trigger a notification; once processed they are
+    moved to `expired` status so subsequent runs skip them.
     """
 
     today = date.today()
 
-    expired_lots: list[Lot] = (
-        db.query(Lot)
-        .filter(Lot.expiration_date <= today)
-        .filter(Lot.notified == False)  # type: ignore
+    # Select packages in stock whose expiry date is today or before.
+    expired_pkgs: list[Package] = (
+        db.query(Package)
+        .filter(Package.status == PackageStatus.stock)
+        .filter(Package.expiration_date.is_not(None))
+        .filter(Package.expiration_date <= today)
         .all()
     )
 
-    for lot in expired_lots:
-        product = lot.product
+    if not expired_pkgs:
+        return
+
+    # Group packages by (product, lot) for coherent emails.
+    from collections import defaultdict
+
+    grouped: dict[tuple[int, int], list[Package]] = defaultdict(list)
+    for pkg in expired_pkgs:
+        grouped[(pkg.lot.product_id, pkg.lot_id)].append(pkg)
+
+    for (product_id, lot_id), pkgs in grouped.items():
+        product: Product = pkgs[0].lot.product  # shared across group
+        lot_serial: str = pkgs[0].lot.serial
+
         emails = _parse_emails(getattr(product, "email_list", None))
         if not emails:
             continue  # No recipients configured – skip
 
-        # Gather affected package barcodes that are still in stock
-        active_packages: list[Package] = [
-            p for p in lot.packages if p.status == PackageStatus.stock
-        ]
-        if not active_packages:
-            lot.notified = True  # Nothing to notify — mark as done
-            continue
-
-        package_lines = "\n".join(p.barcode for p in active_packages)
-        subject = f"[Inventory] Lot {lot.serial} of {product.name} has expired"
+        package_lines = "\n".join(p.barcode for p in pkgs)
+        subjet_exp = pkgs[0].expiration_date.isoformat() if pkgs[0].expiration_date else "Unknown"
+        subject = f"[Inventory] Lot {lot_serial} of {product.name} has expired"
         body = (
             f"Product: {product.name}\n"
-            f"Lot: {lot.serial}\n"
-            f"Expiry date: {lot.expiration_date}\n\n"
+            f"Lot: {lot_serial}\n"
+            f"Expiry date: {subjet_exp}\n\n"
             f"The following package barcodes are now expired:\n{package_lines}\n\n"
             "Please ensure they are removed from circulation."
         )
@@ -65,14 +72,12 @@ def notify_expired_lots(db: Session) -> None:
         try:
             send_email(emails, subject, body)
         except Exception as exc:
-            # Log and skip — we don't retry here to avoid infinite loops
-            print(f"Error sending expiry email for lot {lot.id}: {exc}")
+            print(f"Error sending expiry email for lot {lot_id}: {exc}")
             continue
 
-        # Mark packages + lot as expired/notified
-        for pkg in active_packages:
-            pkg.status = PackageStatus.expired
-        lot.notified = True
+        # Mark processed packages as expired
+        for p in pkgs:
+            p.status = PackageStatus.expired
 
     db.commit()
 

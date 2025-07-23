@@ -1,7 +1,7 @@
 from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict
 from app.models.enums import PackageStatus
-from datetime import datetime
+from datetime import datetime, date
 
 
 class PackageBase(BaseModel):
@@ -11,7 +11,9 @@ class PackageBase(BaseModel):
     units_remaining:   int
     lot_id:            int
     storage_location_id: int
+    temp_on_arrival:   Optional[str] = None
     status:            PackageStatus
+    expiration_date:   Optional[date] = None
     reserved_by_id:    Optional[int] = None
     reserved_at:       Optional[datetime] = None
 
@@ -28,9 +30,11 @@ class PackageUpdate(BaseModel):
     units_remaining:   Optional[int] = None
     lot_id:            Optional[int] = None
     storage_location_id: Optional[int] = None
+    temp_on_arrival:   Optional[str] = None
     status:            Optional[PackageStatus] = None
     reserved_by_id:    Optional[int] = None
     reserved_at:       Optional[datetime] = None
+    expiration_date:   Optional[date] = None
 
 
 class PackageRead(PackageBase):
