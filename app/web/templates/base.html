@@ -10,12 +10,6 @@
   <!-- Tagify -->
   <link rel="stylesheet" href="https://unpkg.com/@yaireo/tagify/dist/tagify.css" />
   <script src="https://unpkg.com/@yaireo/tagify"></script>
-  <!-- TomSelect -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select/dist/css/tom-select.css" />
-  <script src="https://cdn.jsdelivr.net/npm/tom-select/dist/js/tom-select.complete.min.js"></script>
-  <script src="https://unpkg.com/htmx.org@1.9.10"></script>
-  <script type="module" src="{{ url_for('static', path='js/app.js') }}"></script>
-  <script src="https://unpkg.com/hyperscript.org@0.9.7"></script>
   <script>
     /* Initialise Tagify on any email tag input; works for initial load and HTMX swaps */
     function initTagifyEmailInputs(root = document) {
