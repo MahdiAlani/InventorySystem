@@ -6,12 +6,8 @@
   <div class="mx-auto max-w-3xl px-6 space-y-8 bg-white shadow rounded-lg py-8">
     <h1 class="text-2xl font-semibold mb-4">Check In Items</h1>
 
-    <form id="checkin-form"
-          class="space-y-6"
-          hx-post="/check-in/confirm"
-          hx-target="#toast-container"
-          hx-swap="beforeend"
-          hx-on="htmx:beforeRequest: this.classList.add('pointer-events-none','opacity-50')">
+    <form id="checkin-form" class="space-y-6">
+      <input type="hidden" name="batch_id" id="batch-id" />
 
       {# ------------------------------------
          Lines table (dynamic)
@@ -43,7 +39,8 @@
 
       <div class="flex justify-end gap-3">
         <a href="/" class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50">Cancel</a>
-        <button type="submit" class="rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#0d3849]">Confirm &amp; Print</button>
+        <button type="button" id="print-btn" class="rounded-md bg-gray-200 px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm hover:bg-gray-300">Print labels</button>
+        <button type="submit" id="confirm-btn" disabled class="rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#0d3849] opacity-50 cursor-not-allowed">Confirm</button>
       </div>
     </form>
   </div>

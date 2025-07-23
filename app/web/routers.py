@@ -756,3 +756,74 @@ def product_lot_rows(
             "is_admin": request.state.user.role == "admin" if hasattr(request.state, "user") else False,
         },
     ) 
+
+# ---------------------------------------------------------------------------
+# Check-In – print labels (web)
+# ---------------------------------------------------------------------------
+
+
+@router.post("/check-in/print")
+def check_in_print(
+    request: Request,
+    product_id: List[int] = Form(...),
+    lot_number: List[str] = Form(...),
+    quantity: List[int] = Form(...),
+    storage_location_id: List[int] = Form(...),
+    expiration: List[str] = Form(...),
+    note: str | None = Form(None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Create the batch, generate a multi-page PDF with all labels, and stream it.
+
+    The caller is expected to *print* the returned PDF. The response includes
+    an ``X-Batch-Id`` header so the client can reference this batch later if
+    needed (e.g. to confirm the user has applied the labels).
+    """
+
+    count = len(product_id)
+    if not (
+        count
+        and len(lot_number) == count
+        and len(quantity) == count
+        and len(storage_location_id) == count
+        and len(expiration) == count
+    ):
+        raise HTTPException(status_code=400, detail="Malformed submission – mismatched field lengths")
+
+    # Build Pydantic payload
+    from app.schemas.check_in import CheckInBatch, CheckInLine
+
+    lines: list[CheckInLine] = []
+    for i in range(count):
+        try:
+            exp_date = date.fromisoformat(expiration[i])
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid expiration date")
+
+        lines.append(
+            CheckInLine(
+                product_id=product_id[i],
+                lot_number=lot_number[i],
+                quantity=quantity[i],
+                storage_location_id=storage_location_id[i],
+                expiration=exp_date,
+            )
+        )
+
+    batch = CheckInBatch(note=note, lines=lines)
+
+    # Persist + generate labels (packages & barcodes)
+    tx = receive_batch(db, user, batch)
+
+    # Build combined PDF for all packages in the transaction
+    from app.core.label_pdf import generate_labels_pdf
+
+    packages = [l.package for l in tx.transaction_lines]
+    pdf_bytes = generate_labels_pdf(packages)
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"X-Batch-Id": str(tx.id)},
+    ) 
