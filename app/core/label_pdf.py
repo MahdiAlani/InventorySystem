@@ -80,7 +80,7 @@ def _draw_label(c: canvas.Canvas, pkg: Package) -> None:  # noqa: C901
     receiving_date = pkg.created_at.strftime("%Y‑%m‑%d") if pkg.created_at else "N/A"
     expiry_date = pkg.expiration_date.strftime("%Y‑%m‑%d") if pkg.expiration_date else "N/A"
     temp_on_arrival = pkg.temp_on_arrival or "N/A"
-    received_by_full = pkg.reserved_by.full_name if pkg.reserved_by else "N/A"
+    received_by_full = pkg.received_by.full_name if pkg.received_by else "N/A"
     received_by = received_by_full[:18]  # prevent overflow
 
     # 1) Barcode (top‑anchored)
@@ -122,15 +122,13 @@ def _draw_label(c: canvas.Canvas, pkg: Package) -> None:  # noqa: C901
 
     rows = [
         (f"Rec: {receiving_date}", f"Exp: {expiry_date}"),
-        (f"Temp: {temp_on_arrival}", f"By: {received_by}"),
+        (f"Arrival Temp: {temp_on_arrival}", f"Rec By: {received_by}"),
     ]
 
     for left_txt, right_txt in rows:
         c.drawString(left_x, y, left_txt)
         c.drawRightString(right_x, y, right_txt)
         y -= ROW_SPACING_MM * mm
-
-    # Ensure we end above the bottom margin; if not, we’d shrink spacing.
 
 # ---------------------------------------------------------------------------
 # Public helpers

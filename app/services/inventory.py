@@ -206,16 +206,6 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
 
     # # Print labels
     # print_batch(batch.transaction_lines)
-    # Save pdf labels to a folder
-
-    # Create labels folder if it doesn't exist
-    os.makedirs("labels", exist_ok=True)
-
-    for line in batch.transaction_lines:
-        pdf_bytes = generate_label_pdf(line.package)
-        
-        with open(f"labels/{line.package.barcode}.pdf", "wb") as f:
-            f.write(pdf_bytes)
 
     return batch
 
