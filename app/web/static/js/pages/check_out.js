@@ -3,9 +3,36 @@
   const body = document.getElementById('lines-body');
   const tmpl = document.getElementById('line-template');
   const addBtn = document.getElementById('add-line');
+  const form = document.getElementById('checkout-form');
+  const nextBtn = document.getElementById('next-btn');
 
   function addRow() {
     body.appendChild(tmpl.content.cloneNode(true));
+    checkFormValidity();
+  }
+
+  function checkFormValidity() {
+    const rows = body.querySelectorAll('tr');
+    let allValid = rows.length > 0;
+    
+    // Check each row for required fields
+    rows.forEach(row => {
+      const productSelect = row.querySelector('select[name="product_id"]');
+      const quantityInput = row.querySelector('input[name="quantity"]');
+      
+      if (!productSelect?.value || !quantityInput?.value) {
+        allValid = false;
+      }
+    });
+    
+    // Update button state
+    if (allValid) {
+      nextBtn.disabled = false;
+      nextBtn.className = 'rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#0d3849] cursor-pointer border border-[#11485B]';
+    } else {
+      nextBtn.disabled = true;
+      nextBtn.className = 'rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm cursor-not-allowed border border-[#11485B]';
+    }
   }
 
   // initial row
@@ -20,6 +47,35 @@
       if (body.children.length === 0) {
         addRow();
       }
+      checkFormValidity();
+    }
+  });
+
+  // Check validity when inputs change
+  document.addEventListener('change', function(e) {
+    if (e.target.matches('select[name="product_id"], input[name="quantity"]')) {
+      checkFormValidity();
+    }
+  });
+
+  document.addEventListener('input', function(e) {
+    if (e.target.matches('input[name="quantity"]')) {
+      checkFormValidity();
+    }
+  });
+
+  // Ensure at least one row exists before submitting
+  form.addEventListener('submit', function(e) {
+    // Let browser validate required fields first
+    if (!form.checkValidity()) {
+      return; // Let browser show validation popups
+    }
+    
+    const rows = body.querySelectorAll('tr');
+    if (rows.length === 0) {
+      e.preventDefault();
+      addRow();
+      window.toast('Please add at least one item to check out.', false);
     }
   });
 })(); 

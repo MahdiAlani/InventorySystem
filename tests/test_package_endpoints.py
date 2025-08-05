@@ -35,6 +35,16 @@ def _create_test_lot(db, product_id, seed_test_data):
 
 def _create_test_package(db, lot_id, seed_test_data):
     """Helper to create a test package using the service."""
+    # Create test user (same as in conftest.py)
+    from app.models.user import User
+    test_user = User(
+        id=1,
+        email="user@example.com",
+        first_name="Test",
+        last_name="User",
+        password_hash="not_used",
+    )
+    
     package_data = PackageCreate(
         barcode=f"{lot_id}-TEST-PKG",
         seq=1,
@@ -43,7 +53,7 @@ def _create_test_package(db, lot_id, seed_test_data):
         storage_location_id=seed_test_data["location_id"],
         status=PackageStatus.stock
     )
-    return create_package(data=package_data, db=db)
+    return create_package(data=package_data, user=test_user, db=db)
 
 def test_create_package_success(client, db, seed_test_data):
     """Test successful package creation using service."""

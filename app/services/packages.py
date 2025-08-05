@@ -31,7 +31,7 @@ def list_packages(
     return query.order_by(Package.barcode).all()
 
 
-def create_package(data: PackageCreate, db: Session = Depends(get_db)):
+def create_package(data: PackageCreate, user, db: Session = Depends(get_db)):
     """Create a new package."""
 
     # Check if the lot exists
@@ -39,7 +39,7 @@ def create_package(data: PackageCreate, db: Session = Depends(get_db)):
     if not lot:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lot not found")
 
-    # Check if the storage location exists
+    # Check if the storage location exists (required)
     storage_location = db.get(StorageLocation, data.storage_location_id)
     if not storage_location:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage location not found")
@@ -48,7 +48,10 @@ def create_package(data: PackageCreate, db: Session = Depends(get_db)):
     if db.query(Package).filter(Package.barcode == data.barcode).first():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Package already exists")
 
-    pkg = Package(**data.model_dump())
+    # Create package with automatic received_by_id
+    package_data = data.model_dump()
+    package_data['received_by_id'] = user.id
+    pkg = Package(**package_data)
     db.add(pkg)
     try:
         db.commit()

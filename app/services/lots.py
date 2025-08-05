@@ -28,7 +28,7 @@ def create_lot(data: LotCreate, db: Session = Depends(get_db)):
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 
-    # Check if the storage location exists
+    # Check if the storage location exists (required)
     storage_location = db.get(StorageLocation, data.storage_location_id)
     if not storage_location:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage location not found")

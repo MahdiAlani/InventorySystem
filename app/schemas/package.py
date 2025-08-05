@@ -16,11 +16,21 @@ class PackageBase(BaseModel):
     expiration_date:   Optional[date] = None
     reserved_by_id:    Optional[int] = None
     reserved_at:       Optional[datetime] = None
+    received_by_id:    Optional[int] = None
 
 
-class PackageCreate(PackageBase):
-    """Schema for creating a new package"""
-    pass
+class PackageCreate(BaseModel):
+    """Schema for creating a new package - more flexible for check-in process"""
+    barcode:             str = Field(..., min_length=1)
+    seq:                 int
+    units_remaining:     int = Field(..., gt=0)
+    lot_id:              int
+    storage_location_id: int = Field(..., gt=0)
+    temp_on_arrival:     Optional[str] = None
+    status:              Optional[PackageStatus] = PackageStatus.stock
+    expiration_date:     Optional[date] = None
+    reserved_by_id:      Optional[int] = None
+    reserved_at:         Optional[datetime] = None
 
 
 class PackageUpdate(BaseModel):
@@ -35,6 +45,7 @@ class PackageUpdate(BaseModel):
     reserved_by_id:    Optional[int] = None
     reserved_at:       Optional[datetime] = None
     expiration_date:   Optional[date] = None
+    received_by_id:    Optional[int] = None
 
 
 class PackageRead(PackageBase):

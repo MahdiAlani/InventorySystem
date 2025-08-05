@@ -4,9 +4,8 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class LotBase(BaseModel):
     """Base schema for Lot with common attributes"""
-    serial:            str = Field(..., min_length=1)
-    product_id:        int
-    # Expiry now tracked per-package
+    serial:              str = Field(..., min_length=1)
+    product_id:          int
     storage_location_id: int
 
 
@@ -23,6 +22,5 @@ class LotUpdate(BaseModel):
 
 class LotRead(LotBase):
     """Schema for reading lot data"""
-    id:                int
-    storage_location_id: int
-    model_config     = ConfigDict(from_attributes=True)
+    id: int
+    model_config = ConfigDict(from_attributes=True)

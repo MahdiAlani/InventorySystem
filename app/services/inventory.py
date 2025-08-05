@@ -1,4 +1,4 @@
-from sqlalchemy import func
+from sqlalchemy import func, Integer
 from sqlalchemy.orm import Session
 
 from app.schemas.check_in import CheckInBatch
@@ -119,12 +119,30 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
         if not product:
             raise NotFoundError(f"Product {line.product_id} not found")
         
-        # Find storage location
+        # Find storage location (required)
         storage_location = db.get(StorageLocation, line.storage_location_id)
         if not storage_location:
             raise NotFoundError(f"Storage location {line.storage_location_id} not found")
 
-        serial_val = line.lot_number or f"UNSPEC-{line.product_id}"
+        # Generate auto lot number if not provided
+        if line.lot_number:
+            serial_val = line.lot_number
+        else:
+            # Find the next available sequential lot number for this product
+            lot_num = 1
+            while True:
+                candidate_serial = str(lot_num)
+                existing_lot = (
+                    db.query(Lot)
+                    .filter(Lot.product_id == line.product_id)
+                    .filter(Lot.serial == candidate_serial)
+                    .first()
+                )
+                if not existing_lot:
+                    serial_val = candidate_serial
+                    break
+                lot_num += 1
+        
         lot = (
             db.query(Lot)
               .filter_by(
@@ -138,7 +156,7 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
         if not lot:
             lot = Lot(
                 product_id=line.product_id,
-                serial=(line.lot_number or f"UNSPEC-{line.product_id}"),
+                serial=serial_val,
                 storage_location_id=line.storage_location_id,
             )
             db.add(lot)
@@ -151,18 +169,22 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
         ) or 0
         seq = last_seq + 1
 
+        # Determine units per package (use from line if provided, else from product)
+        units_per_pkg = line.units_per_package or product.units_per_package
+        
         # Spawn new Package rows & barcodes (all share same expiry, may be None)
         for cur_seq in range(seq, seq + line.quantity):
             barcode = f"{lot.product_id}-{lot.serial}-{cur_seq:02}"
             pkg = Package(
                 barcode=barcode,
                 seq=cur_seq,
-                units_remaining=product.units_per_package,
+                units_remaining=units_per_pkg,
                 lot=lot,
                 storage_location_id=line.storage_location_id,
                 status=PackageStatus.stock,
                 temp_on_arrival=line.temp_on_arrival,
-                expiration_date=line.expiration,
+                expiration_date=line.expiration_date,
+                received_by_id=user.id,  # Set to current user automatically
             )
             db.add(pkg)
             
@@ -171,7 +193,7 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
                 TransactionLine(
                     transaction=batch,
                     package=pkg,
-                    quantity_change=product.units_per_package,
+                    quantity_change=units_per_pkg,  # Use the actual units per package
                 )
             )
         

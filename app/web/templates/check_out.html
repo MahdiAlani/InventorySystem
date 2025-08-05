@@ -10,14 +10,15 @@
           class="space-y-6"
           hx-post="/check-out/preview"
           hx-target="#checkout-form"
-          hx-swap="outerHTML">
+          hx-swap="outerHTML"
+          hx-validate="true">
       <!-- Lines table (dynamic) -->
       <div class="overflow-x-auto">
         <table class="w-full text-sm text-left text-gray-600">
           <thead>
             <tr>
-              <th class="px-2 py-1 w-[60%]">Product</th>
-              <th class="px-2 py-1 w-[20%] text-right">Units</th>
+              <th class="px-2 py-1 w-[60%]">Product <span class="text-red-500">*</span></th>
+              <th class="px-2 py-1 w-[20%] text-right">Units <span class="text-red-500">*</span></th>
               <th class="px-2 py-1 w-[20%] text-center"></th>
             </tr>
           </thead>
@@ -29,14 +30,20 @@
 
       <!-- Note -->
       <div>
-        <label for="note" class="block text-sm font-medium text-gray-700">Note (optional)</label>
+        <label for="note" class="block text-sm font-medium text-gray-700">Note </label>
         <textarea name="note" id="note" rows="3" maxlength="200" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#11485B] focus:ring-[#11485B]"></textarea>
         <p class="mt-1 text-sm text-gray-500">Maximum 200 characters</p>
       </div>
 
+      <div class="mb-4">
+        <p class="text-sm text-gray-600">
+          <span class="text-red-500">*</span> Required fields must be filled before proceeding
+        </p>
+      </div>
+
       <div class="flex justify-end gap-3">
         <a href="/" class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50">Cancel</a>
-        <button type="submit" class="rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#0d3849]">Next</button>
+        <button type="submit" id="next-btn" class="rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm cursor-not-allowed border border-[#11485B]" disabled>Next</button>
       </div>
     </form>
   </div>
@@ -45,7 +52,7 @@
 <template id="line-template">
   <tr>
     <td class="px-2 py-1">
-      <select name="product_id" required class="w-full border-gray-300 rounded-md shadow-sm">
+      <select name="product_id" required class="w-full border-gray-300 rounded-md shadow-sm focus:border-red-500 focus:ring-red-500">
         <option value="" disabled selected>Select...</option>
         {% for pid, pname in products %}
           <option value="{{ pid }}">{{ pname }}</option>
@@ -53,7 +60,7 @@
       </select>
     </td>
     <td class="px-2 py-1 text-right">
-      <input name="quantity" type="number" min="1" required class="w-full border-gray-300 rounded-md shadow-sm text-right">
+      <input name="quantity" type="number" min="1" required class="w-full border-gray-300 rounded-md shadow-sm text-right focus:border-red-500 focus:ring-red-500">
     </td>
     <td class="px-2 py-1 text-center">
       <button type="button" class="remove-line text-red-600 hover:text-red-800" title="Remove">&times;</button>

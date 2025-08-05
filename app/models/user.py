@@ -17,3 +17,7 @@ class User(Base, PKMixin, TimestampMixin):
 
     def __repr__(self) -> str:
         return f"<User {self.email}>"
+    
+    @property
+    def full_name(self) -> str:
+        return f"{self.first_name} {self.last_name}"

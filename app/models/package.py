@@ -29,6 +29,7 @@ class Package(Base, PKMixin, TimestampMixin):
     status:             Mapped[PackageStatus]  = mapped_column(Enum(PackageStatus, name="package_status"), nullable=False, default=PackageStatus.stock)
     reserved_by_id:     Mapped[int | None]     = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     reserved_at:        Mapped[datetime | None]= mapped_column(DateTime(timezone=True))
+    received_by_id:     Mapped[int | None]     = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
 
     __table_args__ = (
         CheckConstraint("units_remaining >= 0", name="package_units_nonneg"),
@@ -37,7 +38,8 @@ class Package(Base, PKMixin, TimestampMixin):
     )
 
     lot               = relationship("Lot", back_populates="packages")
-    reserved_by       = relationship("User", back_populates="packages")
+    reserved_by       = relationship("User", back_populates="packages", foreign_keys=[reserved_by_id])
+    received_by       = relationship("User", foreign_keys=[received_by_id])
     storage_location  = relationship("StorageLocation", back_populates="packages")
     transaction_lines = relationship("TransactionLine", back_populates="package")
     

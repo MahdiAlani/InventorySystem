@@ -3,9 +3,37 @@
   const body = document.getElementById('lines-body');
   const tmpl = document.getElementById('line-template');
   const addBtn = document.getElementById('add-line');
+  const form = document.getElementById('checkin-form');
+  const printBtn = document.getElementById('print-btn');
 
   function addRow() {
     body.appendChild(tmpl.content.cloneNode(true));
+    checkFormValidity();
+  }
+
+  function checkFormValidity() {
+    const rows = body.querySelectorAll('tr');
+    let allValid = rows.length > 0;
+    
+    // Check each row for required fields
+    rows.forEach(row => {
+      const productSelect = row.querySelector('select[name="product_id"]');
+      const quantityInput = row.querySelector('input[name="quantity"]');
+      const locationSelect = row.querySelector('select[name="storage_location_id"]');
+      
+      if (!productSelect?.value || !quantityInput?.value || !locationSelect?.value) {
+        allValid = false;
+      }
+    });
+    
+    // Update button state
+    if (allValid) {
+      printBtn.disabled = false;
+      printBtn.className = 'rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#0d3849] cursor-pointer border border-[#11485B]';
+    } else {
+      printBtn.disabled = true;
+      printBtn.className = 'rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm cursor-not-allowed border border-[#11485B]';
+    }
   }
 
   // initial row
@@ -20,78 +48,35 @@
       if (body.children.length === 0) {
         addRow();
       }
+      checkFormValidity();
     }
   });
 
-  // --------------------------------------------------
-  // Print & Confirm logic
-  // --------------------------------------------------
-  const printBtn = document.getElementById('print-btn');
-  const confirmBtn = document.getElementById('confirm-btn');
-  const form       = document.getElementById('checkin-form');
-  const batchInput = document.getElementById('batch-id');
-
-  function updateConfirmState() {
-    if (!confirmBtn) return;
-    if (confirmBtn.disabled) {
-      confirmBtn.classList.add('opacity-50', 'cursor-not-allowed');
-    } else {
-      confirmBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+  // Check validity when inputs change
+  document.addEventListener('change', function(e) {
+    if (e.target.matches('select[name="product_id"], input[name="quantity"], select[name="storage_location_id"]')) {
+      checkFormValidity();
     }
-  }
+  });
 
-  // Initial state
-  updateConfirmState();
-
-  async function doPrint() {
-    if (!form) return;
-
-    const data = new FormData(form);
-
-    try {
-      const resp = await fetch('/check-in/print', { method: 'POST', body: data });
-      if (!resp.ok) {
-        window.toast('Failed to generate labels', false);
-        return;
-      }
-
-      // Extract batch ID so we can reference it later if needed
-      const batchId = resp.headers.get('X-Batch-Id');
-      if (batchId) {
-        batchInput.value = batchId;
-      }
-
-      const blob = await resp.blob();
-      const url  = URL.createObjectURL(blob);
-
-      // Open the PDF in a new window and trigger print once it loads
-      const win = window.open(url, '_blank');
-      if (win) {
-        win.addEventListener('load', () => {
-          win.focus();
-          win.print();
-        });
-      }
-
-      window.toast('Labels ready – print dialog opened');
-
-      // Enable confirm
-      confirmBtn.disabled = false;
-      updateConfirmState();
-    } catch (err) {
-      console.error(err);
-      window.toast('Unexpected error generating labels', false);
+  document.addEventListener('input', function(e) {
+    if (e.target.matches('input[name="quantity"]')) {
+      checkFormValidity();
     }
-  }
+  });
 
-  if (printBtn) {
-    printBtn.addEventListener('click', doPrint);
-  }
-
-  if (confirmBtn) {
-    confirmBtn.addEventListener('click', (e) => {
+  // Ensure at least one row exists before submitting
+  form.addEventListener('submit', function(e) {
+    // Let browser validate required fields first
+    if (!form.checkValidity()) {
+      return; // Let browser show validation popups
+    }
+    
+    const rows = body.querySelectorAll('tr');
+    if (rows.length === 0) {
       e.preventDefault();
-      window.location.href = '/';
-    });
-  }
+      addRow();
+      window.toast('Please add at least one item to check in.', false);
+    }
+  });
 })(); 

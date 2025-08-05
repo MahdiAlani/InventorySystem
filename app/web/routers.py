@@ -530,7 +530,7 @@ def check_in_confirm(
                 lot_number=lot_number[i] if lot_number else None,
                 quantity=quantity[i],
                 storage_location_id=storage_location_id[i],
-                expiration=exp_date,
+                expiration_date=exp_date,
             )
         )
 
@@ -828,7 +828,7 @@ def check_in_print(
                 lot_number=lot_number[i] if lot_number else None,
                 quantity=quantity[i],
                 storage_location_id=storage_location_id[i],
-                expiration=exp_date,
+                expiration_date=exp_date,
             )
         )
 

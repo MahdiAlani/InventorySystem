@@ -17,7 +17,7 @@
       {% for tx in pending_tx %}
       <div class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-md border border-yellow-300 bg-yellow-50">
         <p class="text-sm text-yellow-800">
-          You have a pending check-out (ID {{ tx.id }}) started at {{ tx.created_at.astimezone().strftime('%H:%M') }}. It will expire in {{ tx.minutes_left }} minute{{ 's' if tx.minutes_left != 1 else '' }}.
+          You have a pending check-out (ID {{ tx.id }}){% if tx.created_at %} started at {{ tx.created_at.astimezone().strftime('%H:%M') }}{% endif %}. It will expire in {{ tx.minutes_left }} minute{{ 's' if tx.minutes_left != 1 else '' }}.
         </p>
         <div class="flex gap-3">
           <a href="/check-out/pick?checkout_id={{ tx.id }}" class="text-sm font-medium text-blue-600 hover:underline">Resume</a>

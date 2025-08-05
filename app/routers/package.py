@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.sqlite import get_db
+from app.core.security import get_current_user
+from app.models.user import User
 from app.schemas.package import PackageRead, PackageCreate, PackageUpdate
 from app.services.packages import (
     list_packages as list_packages_service,
@@ -25,8 +27,12 @@ def list_packages_endpoint(
 
 # Create a package (not used in tests but provided for completeness)
 @router.post("", response_model=PackageRead, status_code=status.HTTP_201_CREATED)
-def create_package_endpoint(data: PackageCreate, db: Session = Depends(get_db)):
-    return create_package_service(data, db)
+def create_package_endpoint(
+    data: PackageCreate, 
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user)
+):
+    return create_package_service(data, user, db)
 
 # Get a single package
 @router.get("/{package_id}", response_model=PackageRead)
