@@ -77,8 +77,8 @@ def _draw_logo_in_barcode(
 
 def _draw_label(c: canvas.Canvas, pkg: Package) -> None:  # noqa: C901
     # ---------- gather data ----------
-    receiving_date = pkg.created_at.strftime("%Y‑%m‑%d") if pkg.created_at else "N/A"
-    expiry_date = pkg.expiration_date.strftime("%Y‑%m‑%d") if pkg.expiration_date else "N/A"
+    receiving_date = pkg.created_at.strftime("%Y-%m-%d") if pkg.created_at else "N/A"
+    expiry_date = pkg.expiration_date.strftime("%Y-%m-%d") if pkg.expiration_date else "N/A"
     temp_on_arrival = pkg.temp_on_arrival or "N/A"
     received_by_full = pkg.received_by.full_name if pkg.received_by else "N/A"
     received_by = received_by_full[:18]  # prevent overflow
