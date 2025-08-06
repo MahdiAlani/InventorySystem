@@ -45,6 +45,7 @@ fi
 info "Starting new container '${CONTAINER_NAME}'…"
 docker run -d \
   --name "${CONTAINER_NAME}" \
+  --restart=always \ 
   ${ENV_ARG} \
   -p 8000:8000 \
   "${IMAGE_NAME}"
