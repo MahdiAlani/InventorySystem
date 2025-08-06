@@ -1,11 +1,63 @@
 // Dynamic line management for Check In page
-(function() {
+(function () {
   const body = document.getElementById('lines-body');
   const tmpl = document.getElementById('line-template');
   const addBtn = document.getElementById('add-line');
   const form = document.getElementById('checkin-form');
   const printBtn = document.getElementById('print-btn');
+  const cancelBtn = document.getElementById('cancel-btn');
   const printUrl = '/check-in/print';
+
+  // inline actions row buttons
+  const finishBtn = document.getElementById('finish-checkin');
+  const startNewBtn = document.getElementById('start-new');
+  const batchInput = document.getElementById('batch-id');
+
+  let printedOnce = false;
+
+  // retry icon (inline SVG)
+  const retryIcon =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"' +
+    ' fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' +
+    ' class="w-4 h-4" aria-hidden="true">' +
+    '  <path d="M3 12a9 9 0 1 0 3-6.708"/>' +
+    '  <path d="M3 4v4h4"/>' +
+    '</svg>';
+
+  function setPrintLabel() {
+    printBtn.textContent = 'Print labels';
+  }
+
+  function setReprintLabel() {
+    printBtn.innerHTML = retryIcon + '<span>Reprint labels</span>';
+  }
+
+  function freezeForm() {
+    // Disable every control inside the form except the ones we still need
+    const controls = form.querySelectorAll('input, select, textarea, button');
+    controls.forEach(el => {
+      if (el === printBtn) return;
+      if (el === finishBtn) return;
+      if (el === startNewBtn) return;
+      if (el === batchInput) return; // must stay enabled so it posts on reprints
+      el.disabled = true;
+      // light visual cue for disabled fields
+      if (el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+        el.classList.add('bg-gray-100');
+      }
+    });
+    // Also stop add/remove interactions
+    addBtn?.setAttribute('disabled', 'true');
+  }
+
+  function thawForm() {
+    const controls = form.querySelectorAll('input, select, textarea, button');
+    controls.forEach(el => {
+      el.disabled = false;
+      el.classList.remove('bg-gray-100');
+    });
+    addBtn?.removeAttribute('disabled');
+  }
 
   function addRow() {
     body.appendChild(tmpl.content.cloneNode(true));
@@ -13,93 +65,159 @@
   }
 
   function checkFormValidity() {
+    // After first print we do not gate the reprint button on validity
+    if (printedOnce) {
+      printBtn.disabled = false;
+      printBtn.className =
+        'inline-flex items-center gap-2 rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#0d3849] cursor-pointer border border-[#11485B]';
+      return;
+    }
+
     const rows = body.querySelectorAll('tr');
     let allValid = rows.length > 0;
-    
-    // Check each row for required fields
+
     rows.forEach(row => {
       const productSelect = row.querySelector('select[name="product_id"]');
       const quantityInput = row.querySelector('input[name="quantity"]');
       const locationSelect = row.querySelector('select[name="storage_location_id"]');
-      
       if (!productSelect?.value || !quantityInput?.value || !locationSelect?.value) {
         allValid = false;
       }
     });
-    
-    // Update button state
+
+    const enabledCls =
+      'inline-flex items-center gap-2 rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#0d3849] cursor-pointer border border-[#11485B]';
+    const disabledCls =
+      'inline-flex items-center gap-2 rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm cursor-not-allowed border border-[#11485B]';
+
     if (allValid) {
       printBtn.disabled = false;
-      printBtn.className = 'rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#0d3849] cursor-pointer border border-[#11485B]';
+      printBtn.className = enabledCls;
     } else {
       printBtn.disabled = true;
-      printBtn.className = 'rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm cursor-not-allowed border border-[#11485B]';
+      printBtn.className = disabledCls;
     }
   }
 
   // initial row
   addRow();
 
-  addBtn.addEventListener('click', addRow);
+  addBtn.addEventListener('click', () => {
+    if (printedOnce) return; // frozen
+    addRow();
+  });
 
-  document.addEventListener('click', function(e) {
+  document.addEventListener('click', function (e) {
+    if (printedOnce) return; // frozen
     if (e.target.closest('.remove-line')) {
       const tr = e.target.closest('tr');
       tr.remove();
-      if (body.children.length === 0) {
-        addRow();
-      }
+      if (body.children.length === 0) addRow();
       checkFormValidity();
     }
   });
 
-  // Check validity when inputs change
-  document.addEventListener('change', function(e) {
-    if (e.target.matches('select[name="product_id"], input[name="quantity"], select[name="storage_location_id"]')) {
+  document.addEventListener('change', function (e) {
+    if (printedOnce) return; // frozen
+    if (
+      e.target.matches(
+        'select[name="product_id"], input[name="quantity"], select[name="storage_location_id"]'
+      )
+    ) {
       checkFormValidity();
     }
   });
 
-  document.addEventListener('input', function(e) {
+  document.addEventListener('input', function (e) {
+    if (printedOnce) return; // frozen
     if (e.target.matches('input[name="quantity"]')) {
       checkFormValidity();
     }
   });
 
-// Ensure at least one row exists before submitting
-form.addEventListener('submit', async function(e) {
-  // Let browser validate required fields first
-  if (!form.checkValidity()) {
-    return; // Let browser show validation popups
-  }
+  // submit handler
+  form.addEventListener('submit', async function (e) {
+    if (!form.checkValidity()) return;
 
-  const rows = body.querySelectorAll('tr');
-  if (rows.length === 0) {
-    e.preventDefault();
-    addRow();
-    window.toast('Please add at least one item to check in.', false);
-    return;
-  }
-
-  // Intercept default submit so we can show a toast after printing
-  e.preventDefault();
-
-  try {
-    const res = await fetch(printUrl, { method: 'POST', body: new FormData(form) });
-    if (!res.ok) {
-      window.toast('Check in failed', false);
+    const rows = body.querySelectorAll('tr');
+    if (rows.length === 0) {
+      e.preventDefault();
+      addRow();
+      window.toast('Please add at least one item to check in.', false);
       return;
     }
 
-    // Open the returned PDF in a new tab
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
+    e.preventDefault();
 
-    // Show success then redirect after 3 seconds (handled by app.js)
-    window.toast('Check in successful. Labels printing.', true, '/');
-  } catch {
-    window.toast('Network error. Try again.', false);
-  }
-});
-})(); 
+    // prevent double submissions
+    const prevDisabled = printBtn.disabled;
+    printBtn.disabled = true;
+
+    try {
+      const res = await fetch(printUrl, { method: 'POST', body: new FormData(form) });
+      if (!res.ok) {
+        window.toast('Check in failed', false);
+        return;
+      }
+
+      // open PDF in a new tab and try to keep focus here
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const newTab = window.open(url, '_blank', 'noopener');
+      try { newTab?.blur(); window.focus(); } catch {}
+
+      // use batch id so reprints do not create new records
+      const batchId = res.headers.get('X-Batch-Id');
+      if (batchId && batchInput) batchInput.value = batchId;
+
+      // Freeze the form so users cannot change anything
+      freezeForm();
+
+      // after first successful print:
+      cancelBtn?.classList.add('hidden');              // hide Cancel
+      finishBtn?.classList.remove('hidden');           // show Return to dashboard
+      startNewBtn?.classList.remove('hidden');         // show Start another
+      if (finishBtn) finishBtn.disabled = false;
+
+      if (!printedOnce) setReprintLabel();             // set Reprint with icon
+      printedOnce = true;
+
+      window.toast('Labels opened in a new tab.', true);
+    } catch {
+      window.toast('Network error. Try again.', false);
+    } finally {
+      // re-enable print according to current validity
+      if (prevDisabled) {
+        checkFormValidity();
+      } else {
+        printBtn.disabled = false;
+      }
+    }
+  });
+
+  // finish and go home
+  finishBtn?.addEventListener('click', () => {
+    window.toast('Check in complete.', true, '/');
+  });
+
+  // start a fresh check in without leaving the page
+  startNewBtn?.addEventListener('click', () => {
+    // Unfreeze and reset
+    thawForm();
+    form.reset();
+    body.innerHTML = '';
+    addRow();
+    checkFormValidity();
+
+    // show Cancel again, hide Finish and Start New
+    cancelBtn?.classList.remove('hidden');
+    finishBtn?.classList.add('hidden');
+    startNewBtn?.classList.add('hidden');
+    if (finishBtn) finishBtn.disabled = true;
+
+    printedOnce = false;
+    setPrintLabel();
+    if (batchInput) batchInput.value = '';
+    window.toast('Ready for a new check in.', true);
+  });
+})();

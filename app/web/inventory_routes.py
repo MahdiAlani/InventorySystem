@@ -3,7 +3,7 @@ from fastapi import APIRouter, Request, Form, Depends, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 from datetime import date
-from typing import List
+from typing import List, Optional
 
 from app.db.sqlite import get_db
 from app.core.security import get_current_user
@@ -17,7 +17,7 @@ from app.services.inventory import (
     list_user_pending_checkouts, cancel_pending_checkout
 )
 from app.web.utils import templates, get_base_template_context, get_products_for_form, get_locations_for_form
-
+    
 
 router = APIRouter()
 
@@ -92,58 +92,72 @@ def check_in_confirm(
 
     return toast_response("Check-in successful! Apply barcodes to packages.", redirect="/")
 
-
 @router.post("/check-in/print")
 def check_in_print(
     request: Request,
-    product_id: List[int] = Form(...),
-    lot_number: List[str] | None = Form(None),
-    quantity: List[int] = Form(...),
-    storage_location_id: List[int] = Form(...),
-    expiration: List[str] | None = Form(None),
-    note: str | None = Form(None),
+    # reprint key can be "", so take str and coerce
+    batch_id: Optional[str] = Form(None),
+
+    # first-print payload must be optional on reprints
+    product_id: Optional[List[int]] = Form(None),
+    lot_number: Optional[List[str]] = Form(None),
+    quantity: Optional[List[int]] = Form(None),
+    storage_location_id: Optional[List[int]] = Form(None),
+    expiration: Optional[List[str]] = Form(None),
+    note: Optional[str] = Form(None),
+
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Create the batch, generate a multi-page PDF with all labels, and stream it."""
-    count = len(product_id)
-    if not (
-        count
-        and len(quantity) == count
-        and len(storage_location_id) == count
-        and (lot_number is None or len(lot_number) == count)
-        and (expiration is None or len(expiration) == count)
-    ):
-        raise HTTPException(status_code=400, detail="Malformed submission – mismatched field lengths")
-
-    # Build Pydantic payload
-    lines: list[CheckInLine] = []
-    for i in range(count):
-        exp_date = None
-        if expiration and expiration[i]:
-            try:
-                exp_date = date.fromisoformat(expiration[i])
-            except ValueError:
-                raise HTTPException(status_code=400, detail="Invalid expiration date")
-
-        lines.append(
-            CheckInLine(
-                product_id=product_id[i],
-                lot_number=lot_number[i] if lot_number else None,
-                quantity=quantity[i],
-                storage_location_id=storage_location_id[i],
-                expiration_date=exp_date,
-            )
-        )
-
-    batch = CheckInBatch(note=note, lines=lines)
-
-    # Persist + generate labels (packages & barcodes)
-    tx = receive_batch(db, user, batch)
-
-    # Build combined PDF for all packages in the transaction
+    """Create the batch on first print, or regenerate labels for reprints."""
     from app.core.label_pdf import generate_labels_pdf
 
+    # coerce batch_id
+    bid: Optional[int] = int(batch_id) if batch_id and batch_id.strip() else None
+
+    # Reprint path
+    if bid is not None:
+        tx = db.query(Transaction).get(bid)
+        if not tx:
+            raise HTTPException(status_code=404, detail="Batch not found")
+    else:
+        # First print path
+        if not product_id or not quantity or not storage_location_id:
+            raise HTTPException(status_code=400, detail="Malformed submission")
+
+        count = len(product_id)
+        if not (
+            count
+            and len(quantity) == count
+            and len(storage_location_id) == count
+            and (lot_number is None or len(lot_number) == count)
+            and (expiration is None or len(expiration) == count)
+        ):
+            raise HTTPException(status_code=400, detail="Malformed submission – mismatched field lengths")
+
+        lines: list[CheckInLine] = []
+        for i in range(count):
+            exp_date = None
+            if expiration and expiration[i]:
+                try:
+                    exp_date = date.fromisoformat(expiration[i])
+                except ValueError:
+                    raise HTTPException(status_code=400, detail="Invalid expiration date")
+
+            lines.append(
+                CheckInLine(
+                    product_id=product_id[i],
+                    lot_number=lot_number[i] if lot_number else None,
+                    quantity=quantity[i],
+                    storage_location_id=storage_location_id[i],
+                    expiration_date=exp_date,
+                )
+            )
+
+        batch = CheckInBatch(note=note, lines=lines)
+        tx = receive_batch(db, user, batch)
+
+    # Generate PDF from the existing transaction lines
     packages = [l.package for l in tx.transaction_lines]
     pdf_bytes = generate_labels_pdf(packages)
 
@@ -152,7 +166,6 @@ def check_in_print(
         media_type="application/pdf",
         headers={"X-Batch-Id": str(tx.id)},
     )
-
 
 # ---------------------------------------------------------------------------
 # Check-Out page (web)

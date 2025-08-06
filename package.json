@@ -3,7 +3,7 @@
     "private": true,
     "scripts": {
       "dev:css": "tailwindcss -i ./app/web/static/css/input.css -o ./app/web/static/css/main.css --watch",
-      "build:css": "tailwindcss -i ./assets/css/input.css -o ./app/static/css/main.css --minify"
+      "build:css": "tailwindcss -i ./app/web/static/css/input.css -o ./app/web/static/css/main.css --minify"
     },
     "devDependencies": {
       "tailwindcss": "^3.4.0",
