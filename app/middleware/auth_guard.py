@@ -2,7 +2,9 @@
 from fastapi import Request
 from fastapi.responses import RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
-from app.core.security import get_user_id_from_cookies
+from app.core.security import get_user_id_from_cookies, REFRESH_TOKEN_KEY
+from app.db.sqlite import get_db
+from app.models.user import User
 
 EXEMPT = {"/auth/login", "/login", "/static", "/api/auth/signup", "/auth/signup", "/auth/logout", "/logout", "/docs", "/openapi.json"}
 
@@ -19,6 +21,20 @@ class AuthGuard(BaseHTTPMiddleware):
         if user_id is None:
             # No valid tokens – redirect to login
             return RedirectResponse("/login")
+
+        # Additional check: verify user exists in database
+        # This prevents the black screen issue when DB is reset but tokens remain
+        db = next(get_db())
+        try:
+            user = db.get(User, user_id)
+            if user is None:
+                # User was deleted but tokens are still valid - clear them and redirect
+                response = RedirectResponse("/login")
+                response.delete_cookie(key="access_token", path="/")
+                response.delete_cookie(key=REFRESH_TOKEN_KEY, path="/")
+                return response
+        finally:
+            db.close()
 
         # Inject new token into request cookies (if created) *before* downstream handlers
         if new_access:

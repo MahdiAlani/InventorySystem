@@ -103,7 +103,7 @@ def refresh_token(
     try:
         user_id = verify_token(r_token, "refresh")
     except HTTPException:
-        response.delete_cookie(REFRESH_TOKEN_KEY, path="/auth")
+        response.delete_cookie(REFRESH_TOKEN_KEY, path="/")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid refresh token",
@@ -119,7 +119,7 @@ def refresh_token(
         secure=False, # TODO: Change to True in production
         samesite="strict",
         max_age=COOKIE_MAX_AGE,
-        path="/auth"
+        path="/"
     )
     
     return Token(access_token=access_token, token_type="bearer")

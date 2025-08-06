@@ -163,7 +163,15 @@ def get_current_user(
 
     user = db.get(User, user_id)
     if user is None:
-        raise HTTPException(status_code=401, detail="User not found")
+        # User was deleted (e.g., DB reset) but tokens still exist
+        # Clear the invalid tokens and raise authentication error
+        response.delete_cookie(key="access_token", path="/")
+        response.delete_cookie(key=REFRESH_TOKEN_KEY, path="/")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     return user
 

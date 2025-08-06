@@ -7,7 +7,7 @@ from app.services.auth import login, logout as logout_service
 from app.db.sqlite import get_db
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
-from app.core.security import verify_token, create_access_token
+from app.core.security import verify_token, create_access_token, REFRESH_TOKEN_KEY
 from app.db.sqlite import get_db
 from app.models.transaction_line import TransactionLine
 from app.models.transaction import Transaction
@@ -345,27 +345,40 @@ def index(
     )
 
 @router.get("/login", response_class=HTMLResponse)
-def login_get(request: Request, access: str = Cookie(None, alias="access_token"), refresh: str = Cookie(None, alias="refresh_token")):
+def login_get(request: Request, access: str = Cookie(None, alias="access_token"), refresh: str = Cookie(None, alias="refresh_token"), db: Session = Depends(get_db)):
     if access:
         try:
-            verify_token(access, "access")
-            return RedirectResponse("/")
+            user_id = verify_token(access, "access")
+            # Verify user still exists in database
+            user = db.get(User, user_id)
+            if user:
+                return RedirectResponse("/")
         except HTTPException:
             pass
 
     if refresh:
         try:
             user_id = verify_token(refresh, "refresh")
-            resp = RedirectResponse("/")
-            resp.set_cookie("access_token", create_access_token(user_id), httponly=True)
-            return resp
+            # Verify user still exists in database
+            user = db.get(User, user_id)
+            if user:
+                resp = RedirectResponse("/")
+                resp.set_cookie("access_token", create_access_token(user_id), httponly=True, path="/")
+                return resp
         except HTTPException:
             pass
 
+    # Clear any invalid cookies before showing login page
     response = templates.TemplateResponse("login.html", {"request": request, "is_authenticated": False})
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
+    
+    # If we reached here, any existing tokens are invalid, so clear them
+    if access or refresh:
+        response.delete_cookie(key="access_token", path="/")
+        response.delete_cookie(key=REFRESH_TOKEN_KEY, path="/")
+    
     return response
 
 @router.get("/stock", response_class=HTMLResponse)
