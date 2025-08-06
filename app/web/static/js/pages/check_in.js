@@ -5,6 +5,7 @@
   const addBtn = document.getElementById('add-line');
   const form = document.getElementById('checkin-form');
   const printBtn = document.getElementById('print-btn');
+  const printUrl = '/check-in/print';
 
   function addRow() {
     body.appendChild(tmpl.content.cloneNode(true));
@@ -65,18 +66,40 @@
     }
   });
 
-  // Ensure at least one row exists before submitting
-  form.addEventListener('submit', function(e) {
-    // Let browser validate required fields first
-    if (!form.checkValidity()) {
-      return; // Let browser show validation popups
+// Ensure at least one row exists before submitting
+form.addEventListener('submit', async function(e) {
+  // Let browser validate required fields first
+  if (!form.checkValidity()) {
+    return; // Let browser show validation popups
+  }
+
+  const rows = body.querySelectorAll('tr');
+  if (rows.length === 0) {
+    e.preventDefault();
+    addRow();
+    window.toast('Please add at least one item to check in.', false);
+    return;
+  }
+
+  // Intercept default submit so we can show a toast after printing
+  e.preventDefault();
+
+  try {
+    const res = await fetch(printUrl, { method: 'POST', body: new FormData(form) });
+    if (!res.ok) {
+      window.toast('Check in failed', false);
+      return;
     }
-    
-    const rows = body.querySelectorAll('tr');
-    if (rows.length === 0) {
-      e.preventDefault();
-      addRow();
-      window.toast('Please add at least one item to check in.', false);
-    }
-  });
+
+    // Open the returned PDF in a new tab
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+
+    // Show success then redirect after 3 seconds (handled by app.js)
+    window.toast('Check in successful. Labels printing.', true, '/');
+  } catch {
+    window.toast('Network error. Try again.', false);
+  }
+});
 })(); 
