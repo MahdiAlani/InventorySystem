@@ -1,0 +1,289 @@
+"""Main web pages (dashboard, stock, admin)."""
+from fastapi import APIRouter, Request, Depends
+from fastapi.responses import HTMLResponse
+from sqlalchemy.orm import Session, joinedload
+from datetime import timezone
+from zoneinfo import ZoneInfo
+import datetime as _dt
+
+from app.db.sqlite import get_db
+from app.core.security import get_current_user, require_admin
+from app.models.user import User
+from app.models.transaction_line import TransactionLine
+from app.models.transaction import Transaction
+from app.models.package import Package
+from app.models.lot import Lot
+from app.models.product import Product
+from app.models.enums import PackageStatus
+from app.services.product import get_product
+from app.services.inventory import list_user_pending_checkouts, list_product_stock
+from app.web.utils import templates, get_base_template_context
+
+
+router = APIRouter()
+
+
+@router.get("/", response_class=HTMLResponse)
+def index(
+    request: Request,
+    db: Session = Depends(get_db),
+    page: int = 1,
+    sort: str | None = None,
+    user: User = Depends(get_current_user),
+):
+    """Render dashboard with paginated + sortable transactions table."""
+
+    LIMIT = 25  # rows per page
+    page = max(page, 1)
+    offset = (page - 1) * LIMIT
+
+    # Sorting
+    sort_field = "date"
+    sort_dir = "desc"
+
+    if sort:
+        # Expected format: "field_dir", e.g. "product_asc"
+        try:
+            sf, sd = sort.split("_")
+            if sf in {"product", "lot", "user", "qty", "date"}:
+                sort_field = sf
+            if sd in {"asc", "desc"}:
+                sort_dir = sd
+        except ValueError:
+            pass  # ignore malformed values
+
+    # Map field to SQLAlchemy column expression
+    col_map = {
+        "product": Product.name,
+        "lot": Lot.serial,
+        "user": Transaction.user_id,  # for now order by id; can join to user names
+        "qty": TransactionLine.quantity_change,
+        "date": Transaction.created_at,
+    }
+
+    order_col = col_map.get(sort_field, Transaction.created_at)
+    if sort_dir == "desc":
+        order_col = order_col.desc()
+    else:
+        order_col = order_col.asc()
+
+    # Query transactions with their related data (user and lines → package → lot → product → uom).
+    # We purposely eager-load everything so we can aggregate in Python without incurring
+    # N + 1 queries.
+
+    q = (
+        db.query(Transaction)
+        .options(
+            joinedload(Transaction.user),
+            joinedload(Transaction.transaction_lines)
+            .joinedload(TransactionLine.package)
+            .joinedload(Package.lot)
+            .joinedload(Lot.product)
+            .joinedload(Product.uom),
+        )
+    )
+
+    # Build Python list so that each *transaction* becomes one row.
+    # We aggregate the quantity across all its lines and, for display
+    # purposes, take the first product/lot. If a transaction spans
+    # multiple products/lots we label the field as "Multiple".
+    txs = q.all()
+
+    rows: list[dict] = []
+    for tx in txs:
+        lines = tx.transaction_lines
+        if not lines:
+            continue  # should not happen, but guard anyway
+
+        # Aggregate quantity as number of *packages* involved, not unit count
+        total_packages = len(lines)
+
+        # Derive representative product / lot (or mark as multiple)
+        first_line = lines[0]
+        first_product = first_line.package.lot.product
+        first_lot = first_line.package.lot
+
+        multi_products = any(l.package.lot.product.id != first_product.id for l in lines)
+        multi_lots = any(l.package.lot.id != first_lot.id for l in lines)
+
+        product_name = "Multiple" if multi_products else first_product.name
+        lot_code = "Multiple" if multi_lots else first_lot.serial
+
+        # Build line summaries for UI expansion
+        line_summaries: list[dict] = []
+        for l in lines:
+            p = l.package.lot.product
+            line_summaries.append(
+                {
+                    "product_name": p.name,
+                    "lot_code": l.package.lot.serial,
+                    "package_barcode": l.package.barcode,
+                    "units": abs(l.quantity_change),
+                    "uom": p.uom.label,
+                }
+            )
+        
+        # Convert to London time
+        utc_aware = tx.created_at.replace(tzinfo=timezone.utc)
+        london_dt = utc_aware.astimezone(ZoneInfo("Europe/London"))
+
+        rows.append(
+            {
+                "id": tx.id,
+                "type": tx.type.value,
+                "created_at": london_dt,
+                "product": {"name": product_name},
+                "lot": {"code": lot_code},
+                "user": {
+                    "first_name": getattr(tx.user, "first_name", ""),
+                    "last_name": getattr(tx.user, "last_name", ""),
+                },
+                "quantity": total_packages,
+                "unit_of_measure": {"symbol": ""},
+                "lines": line_summaries,
+                "note": tx.note,
+            }
+        )
+
+    # Sorting (performed in Python since we now have aggregated rows)
+    def sort_key(r):
+        match sort_field:
+            case "product":
+                return r["product"]["name"].lower()
+            case "lot":
+                return r["lot"]["code"].lower()
+            case "user":
+                return f"{r['user']['first_name']} {r['user']['last_name']}".lower()
+            case "qty":
+                return r["quantity"]
+            case _:
+                return r["created_at"]
+
+    rows.sort(key=sort_key, reverse=(sort_dir == "desc"))
+
+    total = len(rows)
+    rows = rows[offset : offset + LIMIT]
+
+    data = {
+        "transactions": rows,
+        "total": total,
+        "offset": offset,
+        "limit": LIMIT,
+    }
+
+    # Pending check-outs for banner display (per-user)
+    pending_txs = list_user_pending_checkouts(db, user.id)
+    banners: list[dict] = []
+    for tx in pending_txs:
+        created_aware = (
+            tx.created_at.replace(tzinfo=_dt.timezone.utc)
+            if tx.created_at.tzinfo is None
+            else tx.created_at
+        )
+        elapsed = _dt.datetime.now(_dt.timezone.utc) - created_aware
+        minutes_left = max(0, 10 - int(elapsed.total_seconds() // 60))
+        banners.append(
+            {
+                "id": tx.id,
+                "created_at": created_aware,
+                "minutes_left": minutes_left,
+            }
+        )
+
+    return templates.TemplateResponse(
+        "index.html",
+        get_base_template_context(
+            user,
+            request=request,
+            data=data,
+            sort_field=sort_field,
+            sort_dir=sort_dir,
+            pending_tx=banners
+        ),
+    )
+
+
+@router.get("/stock", response_class=HTMLResponse)
+def stock_page(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Stock overview page."""
+    prod_rows = list_product_stock(db)
+
+    return templates.TemplateResponse(
+        "stock.html",
+        get_base_template_context(
+            user,
+            request=request,
+            products=prod_rows
+        ),
+    )
+
+
+@router.get("/admin", response_class=HTMLResponse)
+def admin_page(
+    request: Request, 
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Placeholder admin page."""
+    return templates.TemplateResponse(
+        "admin.html", 
+        get_base_template_context(user, request=request)
+    )
+
+
+@router.get("/product/{product_id}/lots", response_class=HTMLResponse)
+def product_lot_rows(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+):
+    """Get lot rows for a product."""
+    product = get_product(product_id, db)
+    lots = (
+        db.query(Lot)
+        .filter(Lot.product_id == product.id)
+        .all()
+    )
+    rows: list[dict] = []
+    for lot in lots:
+        pkg_count = sum(
+            1
+            for pkg in lot.packages
+            if pkg.status == PackageStatus.stock and pkg.units_remaining > 0
+        )
+        from datetime import date, timedelta
+        # Determine earliest package expiry within this lot
+        expiries = [pkg.expiration_date for pkg in lot.packages if pkg.expiration_date]
+        earliest_exp = min(expiries) if expiries else None
+        if earliest_exp:
+            delta = earliest_exp - date.today()
+            expiring = 0 < delta.days <= 30
+            expired = delta.days <= 0
+        else:
+            expiring = False
+            expired = False
+        rows.append(
+            {
+                "serial": lot.serial,
+                "expiry": earliest_exp.isoformat() if earliest_exp else "",
+                "packages": pkg_count,
+                "units_per_package": product.units_per_package,
+                "location": lot.storage_location.name,
+                "lot_id": lot.id,
+                "expiring": expiring,
+                "expired": expired,
+            }
+        )
+    return templates.TemplateResponse(
+        "components/lot_rows.html",
+        {
+            "request": request,
+            "rows": rows,
+            "is_admin": request.state.user.role == "admin" if hasattr(request.state, "user") else False,
+            "is_authenticated": True,
+        },
+    )

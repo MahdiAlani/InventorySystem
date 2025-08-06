@@ -1,5 +1,6 @@
-from sqlalchemy import func, Integer
+from sqlalchemy import func
 from sqlalchemy.orm import Session
+from datetime import datetime, timedelta, timezone
 
 from app.schemas.check_in import CheckInBatch
 from app.schemas.check_out import (
@@ -13,15 +14,10 @@ from app.models import (
     Transaction,
     TransactionLine,
     StorageLocation,
-    User,
 )
 from app.models.enums import PackageStatus, TxType, TransactionStatus
 from app.core.security import NotFoundError
-from app.models.user import User as UserModel
-from datetime import datetime
-from fastapi.responses import Response
-from app.core.label_pdf import generate_label_pdf
-import os
+from app.models.user import User
 from app.services.notifications import notify_low_stock
 
 # -------------------------------------------------
@@ -75,11 +71,11 @@ def list_product_stock(db: Session) -> list[dict]:
 # Helper
 # -------------------------------------------------
 
-def _ensure_user(db: Session, user: UserModel):
+def _ensure_user(db: Session, user: User):
     """Make sure the given *user* exists in the DB (for tests overriding auth)."""
     if user is None:
         raise ValueError("User dependency returned None")
-    existing = db.get(UserModel, user.id)
+    existing = db.get(User, user.id)
     if existing is None:
         # Merge returns a persistent instance; ensures any detached instance becomes managed
         db.merge(user)
@@ -349,8 +345,6 @@ def _query_available_packages(db: Session):
 # Pending / timeout / cancel helpers
 # -------------------------------------------------
 
-from datetime import timedelta, timezone
-
 PENDING_TIMEOUT_MINUTES = 10  # Grace period before pending check-outs expire
 
 
@@ -368,8 +362,6 @@ def expire_stale_checkouts(db: Session, timeout_minutes: int = PENDING_TIMEOUT_M
     Also releases any package reservations held by those transactions.
     Returns the list of transactions that were just timed-out.
     """
-    from datetime import datetime
-
     cutoff = datetime.utcnow() - timedelta(minutes=timeout_minutes)
 
     stale_txs: list[Transaction] = (
