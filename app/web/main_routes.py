@@ -222,17 +222,7 @@ def stock_page(
     )
 
 
-@router.get("/admin", response_class=HTMLResponse)
-def admin_page(
-    request: Request, 
-    user: User = Depends(get_current_user),
-    _: None = Depends(require_admin),
-):
-    """Placeholder admin page."""
-    return templates.TemplateResponse(
-        "admin.html", 
-        get_base_template_context(user, request=request)
-    )
+
 
 
 @router.get("/product/{product_id}/lots", response_class=HTMLResponse)

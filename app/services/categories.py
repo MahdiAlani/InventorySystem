@@ -11,6 +11,11 @@ def list_categories(db: Session = Depends(get_db)):
     query = db.query(Category)
     return query.order_by(Category.name).all()
 
+
+def get_category_by_id(category_id: int, db: Session = Depends(get_db)) -> Category | None:
+    """Get a category by ID."""
+    return db.query(Category).filter(Category.id == category_id).first()
+
 def create_category(data: CategoryCreate, db: Session = Depends(get_db)):
     """Create a new category."""
 
@@ -60,3 +65,23 @@ def update_category(category_id: int, data: CategoryUpdate, db: Session = Depend
     db.commit()
     db.refresh(category)
     return category
+
+
+def delete_category(category_id: int, db: Session = Depends(get_db)):
+    """Delete a category."""
+    category: Category | None = db.get(Category, category_id)
+    if not category:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
+    
+    # Check if category is being used by any products
+    from app.models.product import Product
+    product_count = db.query(Product).filter(Product.category_id == category_id).count()
+    if product_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot delete category: {product_count} product(s) are using it"
+        )
+    
+    db.delete(category)
+    db.commit()
+    return {"message": "Category deleted successfully"}

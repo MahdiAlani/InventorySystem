@@ -1,0 +1,25 @@
+{% set colspan = 2 %}
+<tr id="panel-uom-{{ uom.id }}" class="bg-gray-50">
+  <td colspan="{{ colspan }}" class="p-4">
+    <form
+      hx-put="/admin/uoms/{{ uom.id }}"
+      hx-target="#toast-container" hx-swap="beforeend"
+      class="space-y-4"
+    >
+      <div>
+        <label class="block text-sm font-medium text-gray-700">Label</label>
+        <input type="text" name="label" value="{{ uom.label }}" maxlength="40" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>
+      </div>
+      
+      <div class="flex justify-between">
+        <button type="button" 
+                hx-delete="/admin/uoms/{{ uom.id }}"
+                hx-confirm="Are you sure you want to delete {{ uom.label }}? This action cannot be undone."
+                class="px-4 py-2 rounded-md bg-red-600 text-white hover:bg-red-700 text-sm">
+          Delete Unit
+        </button>
+        <button type="submit" class="px-4 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm">Save Changes</button>
+      </div>
+    </form>
+  </td>
+</tr>

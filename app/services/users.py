@@ -12,6 +12,11 @@ def list_users(db: Session = Depends(get_db)) -> list[User]:
     return db.query(User).order_by(User.email).all()
 
 
+def get_user_by_id(user_id: int, db: Session = Depends(get_db)) -> User | None:
+    """Get a user by ID."""
+    return db.query(User).filter(User.id == user_id).first()
+
+
 def create_user(data: UserCreate, db: Session = Depends(get_db)) -> User:
     """Create a new user (admin operation)."""
 
@@ -88,4 +93,24 @@ def update_user_password(user_id: int, data: UserPasswordUpdate, db: Session = D
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     user.password_hash = get_password_hash(data.password)
     db.add(user)
-    db.commit() 
+    db.commit()
+
+
+def delete_user(user_id: int, db: Session = Depends(get_db)):
+    """Delete a user."""
+    user: User | None = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    
+    # Check if user has any transactions
+    from app.models.transaction import Transaction
+    transaction_count = db.query(Transaction).filter(Transaction.user_id == user_id).count()
+    if transaction_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot delete user: {transaction_count} transaction(s) are associated with this user"
+        )
+    
+    db.delete(user)
+    db.commit()
+    return {"message": "User deleted successfully"} 
