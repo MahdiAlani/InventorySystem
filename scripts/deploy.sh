@@ -12,8 +12,8 @@ function warn { echo -e "\033[1;33m[WARN]\033[0m $*"; }
 function die  { echo -e "\033[1;31m[ERROR]\033[0m $*" >&2; exit 1; }
 
 # ─── Enter project dir ──────────────────────────────────────
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_ROOT"
 
 # ─── Git pull ───────────────────────────────────────────────
 info "Pulling latest code from Git…"
@@ -45,7 +45,7 @@ fi
 info "Starting new container '${CONTAINER_NAME}'…"
 docker run -d \
   --name "${CONTAINER_NAME}" \
-  --restart=always \ 
+  --restart=always \
   ${ENV_ARG} \
   -p 8000:8000 \
   "${IMAGE_NAME}"
