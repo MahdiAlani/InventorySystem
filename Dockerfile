@@ -29,6 +29,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # App code
 COPY app/ ./app
+COPY scripts/ ./scripts 
 
 # Bring in the pre-built Tailwind CSS (and anything else under web/static)
 COPY --from=assets /build/app/web/static ./app/web/static
@@ -37,7 +38,7 @@ RUN printf '%s\n' \
   '#!/usr/bin/env sh' \
   'set -e' \
   'echo "[entrypoint] seeding database…"' \
-  'python -m app.scripts.seed' \
+  'python scripts/seed.py' \ 
   'echo "[entrypoint] starting Uvicorn…"' \
   'exec uvicorn app.main:app --host 0.0.0.0 --port 8000' \
   > /entrypoint.sh && chmod +x /entrypoint.sh
