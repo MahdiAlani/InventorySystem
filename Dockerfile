@@ -35,7 +35,7 @@ COPY app/    ./app
 COPY scripts/ ./scripts
 
 # Bring in the prebuilt static assets
-COPY --from=assets /build/app/web/static ./app/web/static
+COPY --from=assets /build/app/web/static ./app/app/web/static
 
 # Entrypoint: run Uvicorn
 RUN printf '%s\n' \
