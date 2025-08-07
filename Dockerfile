@@ -9,7 +9,7 @@ RUN npm ci
 # Tailwind config + input.css
 COPY app/web/static/css/ ./app/web/static/css
 COPY app/web/static/js/ ./app/web/static/js
-COPY app/web/static/tailwind.config.js ./
+COPY tailwind.config.js ./
 
 RUN npm run build:css
 
