@@ -1,6 +1,4 @@
-###############################################################################
 # 1) ASSET BUILD: Tailwind → web/static/css/main.css
-###############################################################################
 FROM node:20-alpine AS assets
 
 WORKDIR /build
@@ -18,9 +16,7 @@ COPY tailwind.config.js ./
 RUN npm run build:css
 
 
-###############################################################################
-# 2) APP IMAGE: Python + fonts + migrations + seed + Uvicorn
-###############################################################################
+# 2) APP IMAGE: Python + fonts + Uvicorn
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -37,17 +33,14 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy your application code
 COPY app/    ./app
-COPY scripts/ ./scripts
 
 # Bring in the prebuilt static assets
 COPY --from=assets /build/app/web/static ./app/web/static
 
-# Entrypoint: run migrations, seed, then Uvicorn
+# Entrypoint: run Uvicorn
 RUN printf '%s\n' \
   '#!/usr/bin/env sh' \
   'set -e' \
-  'echo "[entrypoint] seeding database…"' \
-  'python scripts/seed.py' \
   'echo "[entrypoint] starting Uvicorn…"' \
   'exec uvicorn app.main:app --host 0.0.0.0 --port 8000' \
   > /entrypoint.sh && chmod +x /entrypoint.sh
