@@ -30,6 +30,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # App code
 COPY app/ ./app
 COPY scripts/ ./scripts 
+COPY alembic.ini .
+COPY alembic/ ./alembic
 
 # Bring in the pre-built Tailwind CSS (and anything else under web/static)
 COPY --from=assets /build/app/web/static ./app/web/static
@@ -37,6 +39,8 @@ COPY --from=assets /build/app/web/static ./app/web/static
 RUN printf '%s\n' \
   '#!/usr/bin/env sh' \
   'set -e' \
+  'echo "[entrypoint] running migrations…"' \
+  'alembic upgrade head' \
   'echo "[entrypoint] seeding database…"' \
   'python scripts/seed.py' \ 
   'echo "[entrypoint] starting Uvicorn…"' \
