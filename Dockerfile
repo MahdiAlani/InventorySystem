@@ -15,7 +15,6 @@ COPY tailwind.config.js ./
 # and writes to ./app/web/static/css/main.css)
 RUN npm run build:css
 
-
 # 2) APP IMAGE: Python + fonts + Uvicorn
 FROM python:3.11-slim
 
@@ -33,6 +32,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy your application code
 COPY app/    ./app
+COPY scripts/ ./scripts
 
 # Bring in the prebuilt static assets
 COPY --from=assets /build/app/web/static ./app/web/static
