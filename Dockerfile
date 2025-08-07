@@ -1,20 +1,46 @@
+FROM node:20-alpine AS assets
+
+WORKDIR /build
+
+# Tailwind toolchain
+COPY package*.json ./
+RUN npm ci
+
+# Tailwind config + input.css
+COPY app/web/static/css/ ./app/web/static/css
+COPY app/web/static/js/ ./app/web/static/js
+COPY app/web/static/tailwind.config.js ./
+
+RUN npm run build:css
+
 FROM python:3.11-slim
 
 WORKDIR /app
 
-COPY requirements.txt .
-
-# Install fonts
+# Fonts the PDF generator needs
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        fonts-dejavu \
-        fonts-liberation \
-        fontconfig && \
+        fonts-dejavu fonts-liberation fontconfig && \
     rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
+# Python deps
+COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+# App code
+COPY app/ ./app
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Bring in the pre-built Tailwind CSS (and anything else under web/static)
+COPY --from=assets /build/app/web/static ./app/web/static
+
+RUN printf '%s\n' \
+  '#!/usr/bin/env sh' \
+  'set -e' \
+  'echo "[entrypoint] seeding database…"' \
+  'python -m app.scripts.seed' \
+  'echo "[entrypoint] starting Uvicorn…"' \
+  'exec uvicorn app.main:app --host 0.0.0.0 --port 8000' \
+  > /entrypoint.sh && chmod +x /entrypoint.sh
+
+EXPOSE 8000
+ENTRYPOINT ["/entrypoint.sh"]
