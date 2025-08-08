@@ -23,6 +23,6 @@ document.body.addEventListener('toast', (e) => {
   window.__lastToastTime = Date.now();
   notifier.show(message, success);
   if (redirect) {
-    setTimeout(() => (window.location.href = redirect), 3000);
+    setTimeout(() => (window.location.href = redirect), 2000);
   }
 });
