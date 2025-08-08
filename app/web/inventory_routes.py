@@ -51,6 +51,7 @@ def check_in_confirm(
     quantity: List[int] = Form(...),
     storage_location_id: List[int] = Form(...),
     expiration: List[str] | None = Form(None),
+    temp_on_arrival: List[str] | None = Form(None),
     note: str | None = Form(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -81,6 +82,7 @@ def check_in_confirm(
                 lot_number=lot_number[i] if lot_number else None,
                 quantity=quantity[i],
                 storage_location_id=storage_location_id[i],
+                temp_on_arrival=temp_on_arrival[i] + "°C" if temp_on_arrival else None,
                 expiration_date=exp_date,
             )
         )
@@ -104,6 +106,7 @@ def check_in_print(
     quantity: Optional[List[int]] = Form(None),
     storage_location_id: Optional[List[int]] = Form(None),
     expiration: Optional[List[str]] = Form(None),
+    temp_on_arrival: Optional[List[str]] = Form(None),
     note: Optional[str] = Form(None),
 
     db: Session = Depends(get_db),
@@ -150,6 +153,7 @@ def check_in_print(
                     lot_number=lot_number[i] if lot_number else None,
                     quantity=quantity[i],
                     storage_location_id=storage_location_id[i],
+                    temp_on_arrival=temp_on_arrival[i] + "°C" if temp_on_arrival else None,
                     expiration_date=exp_date,
                 )
             )
