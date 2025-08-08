@@ -82,11 +82,11 @@ def _draw_label(c: canvas.Canvas, pkg: Package) -> None:  # noqa: C901
     temp_on_arrival = pkg.temp_on_arrival or "N/A"
     received_by_full = pkg.received_by.full_name if pkg.received_by else "N/A"
     received_by = received_by_full[:18]  # prevent overflow
+    barcode = pkg.barcode.strip()
 
     # 1) Barcode (top‑anchored)
-    bc_val = pkg.barcode.strip()
     bc = code128.Code128(
-        bc_val,
+        barcode,
         barHeight=BARCODE_HEIGHT_MM * mm,
         barWidth=BAR_WIDTH_MM * mm,
         humanReadable=False,
@@ -113,7 +113,7 @@ def _draw_label(c: canvas.Canvas, pkg: Package) -> None:  # noqa: C901
     c.drawCentredString(
         PAGE_SIZE[0] / 2,
         y,
-        f"Lot: {pkg.lot.serial}   Pkg: {pkg.seq:02}",
+        barcode,
     )
     y -= LOT_INFO_GAP_MM * mm
 
