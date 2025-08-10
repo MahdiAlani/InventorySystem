@@ -277,3 +277,47 @@ def product_lot_rows(
             "is_authenticated": True,
         },
     )
+
+
+@router.get("/stock/products/{product_id}/packages", response_class=HTMLResponse)
+def stock_product_packages_panel(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+):
+    """Render a collapsible panel under a product row listing individual packages (read-only)."""
+    product = get_product(product_id, db)
+    # Fetch packages for this product via lot relation
+    packages = (
+        db.query(Package)
+        .join(Package.lot)
+        .options(
+            joinedload(Package.lot),
+            joinedload(Package.storage_location),
+        )
+        .filter(Lot.product_id == product.id)
+        .order_by(Lot.serial, Package.expiration_date, Package.barcode)
+        .all()
+    )
+
+    # Transform for template
+    rows: list[dict] = []
+    for pkg in packages:
+        rows.append(
+            {
+                "barcode": pkg.barcode,
+                "lot_serial": pkg.lot.serial,
+                "expiration": pkg.expiration_date.isoformat() if pkg.expiration_date else "",
+                "location": pkg.storage_location.name,
+                "units_remaining": pkg.units_remaining,
+            }
+        )
+
+    return templates.TemplateResponse(
+        "components/stock_product_packages_panel.html",
+        {
+            "request": request,
+            "product": product,
+            "rows": rows,
+        },
+    )

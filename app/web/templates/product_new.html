@@ -6,7 +6,7 @@
   <div class="mx-auto max-w-lg px-6 bg-white shadow rounded-lg py-8">
     <h1 class="text-2xl font-semibold mb-6 text-center">Add New Product</h1>
 
-    <form method="post" hx-post="/product/new" hx-target="#toast-container" hx-swap="beforeend" class="space-y-6">
+    <form method="post" hx-post="/admin/products/new" hx-target="#toast-container" hx-swap="beforeend" class="space-y-6">
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Name</label>
         <input type="text" name="name" required class="w-full border-gray-300 rounded-md shadow-sm">
@@ -16,12 +16,28 @@
         <input type="text" name="ref" required class="w-full border-gray-300 rounded-md shadow-sm">
       </div>
       <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Category</label>
+        <select name="category_id" required class="w-full border-gray-300 rounded-md shadow-sm">
+          {% for c in categories %}
+          <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Units per Package</label>
         <input type="number" name="units_per_package" min="1" required class="w-full border-gray-300 rounded-md shadow-sm">
       </div>
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Reorder Threshold</label>
         <input type="number" name="reorder_threshold" min="0" value="0" required class="w-full border-gray-300 rounded-md shadow-sm">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Unit of Measure</label>
+        <select name="uom_id" required class="w-full border-gray-300 rounded-md shadow-sm">
+          {% for u in uoms %}
+          <option value="{{ u.id }}">{{ u.label }}</option>
+          {% endfor %}
+        </select>
       </div>
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Supplier</label>
@@ -40,7 +56,7 @@
         <input type="number" name="price" min="0" value="0" required class="w-full border-gray-300 rounded-md shadow-sm">
       </div>
       <div class="flex justify-end gap-3">
-        <a href="/stock" class="px-4 py-2 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm">Cancel</a>
+        <a href="/admin#products" class="px-4 py-2 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm">Cancel</a>
         <button type="submit" class="px-4 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm">Create</button>
       </div>
     </form>

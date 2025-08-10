@@ -1,0 +1,34 @@
+<tr id="panel-{{ product.id }}" class="bg-gray-50">
+  <td colspan="4" class="px-4 py-3">
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm text-left text-gray-700">
+        <thead class="bg-gray-100 uppercase tracking-wider text-xs">
+          <tr>
+            <th class="px-3 py-2">Package</th>
+            <th class="px-3 py-2">Lot</th>
+            <th class="px-3 py-2">Expiry</th>
+            <th class="px-3 py-2">Location</th>
+            <th class="px-3 py-2 text-right">Units remaining</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if rows|length == 0 %}
+          <tr><td colspan="5" class="px-3 py-2 text-center text-gray-500">No packages in stock</td></tr>
+          {% else %}
+          {% for r in rows %}
+          <tr class="border-t last:border-b">
+            <td class="px-3 py-2">{{ r.barcode }}</td>
+            <td class="px-3 py-2">{{ r.lot_serial }}</td>
+            <td class="px-3 py-2">{{ r.expiration }}</td>
+            <td class="px-3 py-2">{{ r.location }}</td>
+            <td class="px-3 py-2 text-right">{{ r.units_remaining }}</td>
+          </tr>
+          {% endfor %}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </td>
+</tr>
+
+

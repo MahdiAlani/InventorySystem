@@ -26,3 +26,6 @@ document.body.addEventListener('toast', (e) => {
     setTimeout(() => (window.location.href = redirect), 3000);
   }
 });
+
+// HTMX already fires a custom 'toast' event from HX-Trigger headers.
+// We only need the 'toast' listener above; no duplicate parsing here.

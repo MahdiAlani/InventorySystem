@@ -41,10 +41,18 @@ from app.services.uom import (
     delete_uom as delete_uom_service,
     get_uom_by_id as get_uom_by_id_service,
 )
+from app.services.product import (
+    list_products as list_products_service,
+    create_product as create_product_service,
+    update_product as update_product_service,
+    delete_product as delete_product_service,
+    get_product as get_product_service,
+)
 from app.schemas.user import UserCreate
 from app.schemas.category import CategoryCreate, CategoryUpdate
 from app.schemas.storage_location import StorageLocationCreate, StorageLocationUpdate
 from app.schemas.unit_of_measure import UnitOfMeasureCreate, UnitOfMeasureUpdate
+from app.schemas.product import ProductCreate, ProductUpdate
 
 router = APIRouter()
 
@@ -61,6 +69,7 @@ def admin_page(
     """Admin dashboard with all CRUD operations."""
     # Fetch all data for the admin panel
     users = list_users_service(db)
+    products = list_products_service(db=db)
     categories = list_categories_service(db)
     locations = list_locations_service(db=db)
     uoms = list_uoms_service(db=db)
@@ -68,6 +77,7 @@ def admin_page(
     context = get_base_template_context(user, request=request)
     context.update({
         "users": users,
+        "products": products,
         "categories": categories,
         "locations": locations,
         "uoms": uoms,
@@ -448,3 +458,137 @@ def uom_delete(
         return toast_response("Unit of measure deleted successfully!", redirect="/admin#uoms")
     except Exception as e:
         return toast_response(f"Error deleting unit of measure: {str(e)}", success=False, status_code=400)
+
+
+# ==================== PRODUCT MANAGEMENT ====================
+
+@router.get("/admin/products/new", response_class=HTMLResponse)
+def product_new_form(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Show form to create a new product."""
+    categories = db.query(Category).order_by(Category.name).all()
+    uoms = db.query(UnitOfMeasure).order_by(UnitOfMeasure.label).all()
+    context = get_base_template_context(user, request=request)
+    context.update({
+        "categories": categories,
+        "uoms": uoms,
+    })
+    return templates.TemplateResponse("admin/product_new.html", context)
+
+
+@router.post("/admin/products/new")
+def product_create(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    name: str = Form(...),
+    ref: str = Form(...),
+    units_per_package: int = Form(...),
+    reorder_threshold: int = Form(...),
+    supplier: str = Form(...),
+    category_id: int = Form(...),
+    uom_id: int = Form(...),
+    storage_temp: str = Form(...),
+    description: str | None = Form(None),
+    price: float = Form(0),
+):
+    """Create a new product."""
+    try:
+        payload = ProductCreate(
+            name=name,
+            ref=ref,
+            units_per_package=units_per_package,
+            reorder_threshold=reorder_threshold,
+            supplier=supplier,
+            category_id=category_id,
+            uom_id=uom_id,
+            storage_temp=storage_temp,
+            description=description,
+            price=price,
+        )
+        create_product_service(payload, db)
+        return toast_response("Product created successfully!", redirect="/admin#products")
+    except Exception as e:
+        return toast_response(f"Error creating product: {str(e)}", success=False, status_code=400)
+
+
+@router.get("/admin/products/{product_id}/panel", response_class=HTMLResponse)
+def product_panel(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Get edit panel for a product."""
+    product = get_product_service(product_id, db)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    categories = db.query(Category).order_by(Category.name).all()
+    uoms = db.query(UnitOfMeasure).order_by(UnitOfMeasure.label).all()
+
+    context = get_base_template_context(user, request=request)
+    context.update({
+        "product": product,
+        "categories": categories,
+        "uoms": uoms,
+        "editable": True,
+        "is_admin": True,
+    })
+
+    return templates.TemplateResponse("admin/panels/product_panel.html", context)
+
+
+@router.put("/admin/products/{product_id}")
+def product_update(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    name: str = Form(...),
+    supplier: str = Form(...),
+    units_per_package: int = Form(...),
+    reorder_threshold: int = Form(...),
+    category_id: int = Form(...),
+    uom_id: int = Form(...),
+    storage_temp: str = Form(...),
+    description: str | None = Form(None),
+    price: float = Form(0),
+):
+    """Update product."""
+    try:
+        update_data = ProductUpdate(
+            name=name,
+            category_id=category_id,
+            reorder_threshold=reorder_threshold,
+            uom_id=uom_id,
+            storage_temp=storage_temp,
+            description=description,
+            price=price,
+        )
+        update_product_service(product_id, update_data, db)
+        return toast_response("Product updated successfully!", redirect="/admin#products")
+    except Exception as e:
+        return toast_response(f"Error updating product: {str(e)}", success=False, status_code=400)
+
+
+@router.delete("/admin/products/{product_id}")
+def product_delete(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Delete product."""
+    try:
+        delete_product_service(product_id, db)
+        return toast_response("Product deleted successfully!", redirect="/admin#products")
+    except Exception as e:
+        return toast_response(f"Error deleting product: {str(e)}", success=False, status_code=400)

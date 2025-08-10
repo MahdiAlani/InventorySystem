@@ -1,7 +1,7 @@
 {% set colspan = 4 %} {# stock table has 4 data cols + action so total 4? Actually product, unopened, reorder, (action col) ; we will span 4+1? We'll compute #}
 <tr id="detail-{{ product.id }}" class="bg-gray-50">
   <td colspan="5" class="px-6 py-4">
-    <form hx-post="/product/{{ product.id }}/update" hx-target="#detail-{{ product.id }}" hx-swap="outerHTML" class="space-y-4">
+    <form hx-post="/admin/products/{{ product.id }}" hx-target="#detail-{{ product.id }}" hx-swap="outerHTML" class="space-y-4">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <!-- Name -->
         <div>
@@ -27,11 +27,11 @@
       {% if editable %}
       <div class="flex justify-end gap-3">
         <button type="submit" class="px-4 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm">Save</button>
-        <button type="button" hx-get="/product/{{ product.id }}/detail" hx-target="#detail-{{ product.id }}" hx-swap="delete" class="px-4 py-2 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm">Cancel</button>
+         <button type="button" hx-get="/product/{{ product.id }}/detail" hx-target="#detail-{{ product.id }}" hx-swap="delete" class="px-4 py-2 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm">Cancel</button>
       </div>
       {% else %}
       <div class="text-right">
-        <button type="button" hx-get="/product/{{ product.id }}/detail" hx-target="#detail-{{ product.id }}" hx-swap="delete" class="px-4 py-2 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm">Close</button>
+         <button type="button" hx-get="/product/{{ product.id }}/detail" hx-target="#detail-{{ product.id }}" hx-swap="delete" class="px-4 py-2 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm">Close</button>
       </div>
       {% endif %}
     </form>

@@ -17,6 +17,9 @@
         <button data-tab="users" class="active-tab py-2 px-4 border-b-2 border-transparent font-medium text-sm hover:text-gray-700 hover:border-gray-300 rounded-t-md">
           Users
         </button>
+        <button data-tab="products" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300 rounded-t-md">
+          Products
+        </button>
         <button data-tab="categories" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300 rounded-t-md">
           Categories
         </button>
@@ -76,6 +79,47 @@
       </div>
     </div>
     
+    <!-- Products Tab -->
+    <div data-tab-content="products" class="space-y-6 hidden">
+      <div class="flex justify-between items-center">
+        <h2 class="text-xl font-semibold text-gray-900">Product Management</h2>
+        <a href="/admin/products/new" class="px-4 py-2 bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">
+          Add Product
+        </a>
+      </div>
+
+      <div class="bg-white shadow rounded-lg overflow-hidden">
+        <table class="min-w-full text-sm text-left text-gray-700" id="products-table">
+          <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
+            <tr>
+              <th class="px-6 py-3">Name</th>
+              <th class="px-6 py-3">SKU</th>
+              <th class="px-6 py-3">Supplier</th>
+              <th class="px-6 py-3 text-right">Threshold</th>
+              <th class="px-6 py-3 text-center w-12"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for product in products %}
+            <tr id="product-{{ product.id }}" class="border-t hover:bg-gray-50">
+              <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ product.name }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ product.ref }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ product.supplier }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">{{ product.reorder_threshold }}</td>
+              <td class="px-6 py-4 text-center">
+                <button class="caret-toggle text-[#11485B] hover:text-[#0d3849]" data-type="product" data-id="{{ product.id }}">
+                  <svg class="w-3 h-3 transform transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M5 7h10l-5 6-5-6Z"/>
+                  </svg>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- Categories Tab -->
     <div data-tab-content="categories" class="space-y-6 hidden">
       <div class="flex justify-between items-center">
@@ -221,7 +265,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const btn = e.target.closest('.caret-toggle');
     if (!btn) return;
     
-    const type = btn.dataset.type;
+    const type = btn.dataset.type; // use plural types: users, products, categories, locations, uoms
     const id = btn.dataset.id;
     const row = document.getElementById(`${type}-${id}`);
     if (!row) return;
@@ -232,11 +276,8 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
     
-    // Load the edit panel
-    htmx.ajax('GET', `/admin/${type}s/${id}/panel`, {
-      target: row,
-      swap: 'afterend'
-    });
+    // Load the edit panel (pluralized resource path)
+    htmx.ajax('GET', `/admin/${type}s/${id}/panel`, { target: row, swap: 'afterend' });
   });
 });
 </script>
