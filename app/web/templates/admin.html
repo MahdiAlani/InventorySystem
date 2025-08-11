@@ -26,6 +26,12 @@
         <button data-tab="locations" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
           Storage Locations
         </button>
+        <button data-tab="packages" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
+          Packages
+        </button>
+        <button data-tab="transactions" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
+          Transactions
+        </button>
         <button data-tab="uoms" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
           Units of Measure
         </button>
@@ -38,6 +44,7 @@
         <h2 class="text-xl font-semibold text-gray-900">User Management</h2>
         <div class="flex items-center gap-3" data-search-scope="users">
           <input type="text" data-search-input placeholder="Search users…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/export/users.csv" class="inline-flex items-center h-10 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-sm">Export CSV</a>
           <a href="/admin/users/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add User</a>
         </div>
       </div>
@@ -86,6 +93,7 @@
         <h2 class="text-xl font-semibold text-gray-900">Product Management</h2>
         <div class="flex items-center gap-3" data-search-scope="products">
           <input type="text" data-search-input placeholder="Search products…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/export/products.csv" class="inline-flex items-center h-10 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-sm">Export CSV</a>
           <a href="/admin/products/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Product</a>
         </div>
       </div>
@@ -128,6 +136,7 @@
         <h2 class="text-xl font-semibold text-gray-900">Category Management</h2>
         <div class="flex items-center gap-3" data-search-scope="categories">
           <input type="text" data-search-input placeholder="Search categories…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/export/categories.csv" class="inline-flex items-center h-10 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-sm">Export CSV</a>
           <a href="/admin/categories/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Category</a>
         </div>
       </div>
@@ -166,6 +175,7 @@
         <h2 class="text-xl font-semibold text-gray-900">Storage Location Management</h2>
         <div class="flex items-center gap-3" data-search-scope="locations">
           <input type="text" data-search-input placeholder="Search locations…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/export/locations.csv" class="inline-flex items-center h-10 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-sm">Export CSV</a>
           <a href="/admin/locations/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Location</a>
         </div>
       </div>
@@ -204,6 +214,7 @@
         <h2 class="text-xl font-semibold text-gray-900">Unit of Measure Management</h2>
         <div class="flex items-center gap-3" data-search-scope="uoms">
           <input type="text" data-search-input placeholder="Search units…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/export/uoms.csv" class="inline-flex items-center h-10 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-sm">Export CSV</a>
           <a href="/admin/uoms/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Unit of Measure</a>
         </div>
       </div>
@@ -222,6 +233,99 @@
               <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ uom.label }}</td>
               <td class="px-6 py-4 text-center">
                 <button class="caret-toggle text-[#11485B] hover:text-[#0d3849]" data-type="uom" data-id="{{ uom.id }}">
+                  <svg class="w-3 h-3 transform transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M5 7h10l-5 6-5-6Z"/>
+                  </svg>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    
+    <!-- Transactions Tab -->
+    <div data-tab-content="transactions" class="space-y-6 hidden">
+      <div class="flex justify-between items-center">
+        <h2 class="text-xl font-semibold text-gray-900">Transactions</h2>
+        <div class="flex items-center gap-3" data-search-scope="transactions">
+          <input type="text" data-search-input placeholder="Search transactions…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/export/transactions.csv" class="inline-flex items-center h-10 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-sm">Export CSV</a>
+        </div>
+      </div>
+
+      <div class="bg-white shadow rounded-lg overflow-hidden">
+        <table class="min-w-full text-sm text-left text-gray-700" id="transactions-table">
+          <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
+            <tr>
+              <th class="px-6 py-3">ID</th>
+              <th class="px-6 py-3">Type</th>
+              <th class="px-6 py-3">User</th>
+              <th class="px-6 py-3">Created</th>
+              <th class="px-6 py-3">Status</th>
+              <th class="px-6 py-3 text-center w-12"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tx in transactions %}
+            <tr id="transaction-{{ tx.id }}" class="border-t hover:bg-gray-50">
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ tx.id }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ tx.type.value }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ user_lookup.get(tx.user_id, tx.user_id) }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ tx.created_at.strftime('%Y-%m-%d') }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ tx.status.value }}</td>
+              <td class="px-6 py-4 text-center">
+                <button class="caret-toggle text-[#11485B] hover:text-[#0d3849]" data-type="transaction" data-id="{{ tx.id }}">
+                  <svg class="w-3 h-3 transform transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M5 7h10l-5 6-5-6Z"/>
+                  </svg>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Packages Tab -->
+    <div data-tab-content="packages" class="space-y-6 hidden">
+      <div class="flex justify-between items-center">
+        <h2 class="text-xl font-semibold text-gray-900">Packages</h2>
+        <div class="flex items-center gap-3" data-search-scope="packages">
+          <input type="text" data-search-input placeholder="Search by barcode, lot, location…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/export/packages.csv" class="inline-flex items-center h-10 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-sm">Export CSV</a>
+          <a href="/admin/packages/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Package</a>
+        </div>
+      </div>
+
+      <div class="bg-white shadow rounded-lg overflow-hidden">
+        <table class="min-w-full text-sm text-left text-gray-700" id="packages-table">
+          <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
+            <tr>
+              <th class="px-6 py-3">Barcode</th>
+              <th class="px-6 py-3">Lot</th>
+              <th class="px-6 py-3">Product</th>
+              <th class="px-6 py-3">Location</th>
+              <th class="px-6 py-3 text-right">Units</th>
+              <th class="px-6 py-3">Status</th>
+              <th class="px-6 py-3">Expiration</th>
+              <th class="px-6 py-3 text-center w-12"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in packages %}
+            <tr id="package-{{ p.id }}" class="border-t hover:bg-gray-50">
+              <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ p.barcode }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ p.lot.serial }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ p.lot.product.name }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ p.storage_location.name }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">{{ p.units_remaining }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ p.status.value }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ p.expiration_date or '' }}</td>
+              <td class="px-6 py-4 text-center">
+                <button class="caret-toggle text-[#11485B] hover:text-[#0d3849]" data-type="package" data-id="{{ p.id }}">
                   <svg class="w-3 h-3 transform transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
                     <path d="M5 7h10l-5 6-5-6Z"/>
                   </svg>

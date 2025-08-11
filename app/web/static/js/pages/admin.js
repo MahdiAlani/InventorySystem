@@ -58,7 +58,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Load the edit panel
-    htmx.ajax('GET', `/admin/${type}s/${id}/panel`, { target: row, swap: 'afterend' });
+    const pluralMap = {
+      category: 'categories',
+    };
+    const plural = pluralMap[type] || `${type}s`;
+    htmx.ajax('GET', `/admin/${plural}/${id}/panel`, { target: row, swap: 'afterend' });
   });
 
   // Per-tab filters
@@ -117,10 +121,44 @@ document.addEventListener('DOMContentLoaded', () => {
   setupFilter({
     container: document.getElementById('uoms-table'),
     searchInput: document.querySelector('[data-search-scope="uoms"] input[data-search-input]'),
-    rowSelector: 'tbody tr[id^="uom-"]',
+    rowSelector: 'tbody tr[id^="uom-"]', 
     predicate: (tr, q) => {
       const label = tr.children[0]?.textContent.toLowerCase() || '';
       return !q || label.includes(q);
+    },
+  });
+
+  // Transactions
+  setupFilter({
+    container: document.getElementById('transactions-table'),
+    searchInput: document.querySelector('[data-search-scope="transactions"] input[data-search-input]'),
+    rowSelector: 'tbody tr[id^="transaction-"]',
+    predicate: (tr, q) => {
+      const id = tr.children[0]?.textContent.toLowerCase() || '';
+      const type = tr.children[1]?.textContent.toLowerCase() || '';
+      const user = tr.children[2]?.textContent.toLowerCase() || '';
+      const date = tr.children[3]?.textContent.toLowerCase() || '';
+      const status = tr.children[4]?.textContent.toLowerCase() || '';
+      if (!q) return true;
+      return id.includes(q) || type.includes(q) || user.includes(q) || date.includes(q) || status.includes(q);
+    },
+  });
+
+  // Packages
+  setupFilter({
+    container: document.getElementById('packages-table'),
+    searchInput: document.querySelector('[data-search-scope="packages"] input[data-search-input]'),
+    rowSelector: 'tbody tr[id^="package-"]',
+    predicate: (tr, q) => {
+      const barcode = tr.children[0]?.textContent.toLowerCase() || '';
+      const lot = tr.children[1]?.textContent.toLowerCase() || '';
+      const product = tr.children[2]?.textContent.toLowerCase() || '';
+      const location = tr.children[3]?.textContent.toLowerCase() || '';
+      const units = tr.children[4]?.textContent.toLowerCase() || '';
+      const status = tr.children[5]?.textContent.toLowerCase() || '';
+      const exp = tr.children[6]?.textContent.toLowerCase() || '';
+      if (!q) return true;
+      return [barcode, lot, product, location, units, status, exp].some(t => t.includes(q));
     },
   });
 });

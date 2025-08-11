@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}New Package{% endblock %}
+
+{% block content %}
+<div class="py-10">
+  <div class="mx-auto max-w-2xl px-6 space-y-6">
+    <h1 class="text-2xl font-semibold text-gray-900">Create Package</h1>
+
+    <form
+      hx-post="/admin/packages/new"
+      hx-target="#toast-container" hx-swap="beforeend"
+      class="space-y-4"
+    >
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Barcode</label>
+          <input type="text" name="barcode" required class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Sequence</label>
+          <input type="number" name="seq" min="0" required class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Units Remaining</label>
+          <input type="number" name="units_remaining" min="0" required class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Lot</label>
+          <select name="lot_id" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
+            {% for l in lots %}
+            <option value="{{ l.id }}">{{ l.serial }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Location</label>
+          <select name="storage_location_id" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
+            {% for loc in locations %}
+            <option value="{{ loc.id }}">{{ loc.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Status</label>
+          <select name="status" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
+            {% for s in package_statuses %}
+            <option value="{{ s }}">{{ s.title() }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Expiration Date</label>
+          <input type="date" name="expiration_date" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Temp on Arrival</label>
+          <input type="text" name="temp_on_arrival" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" />
+        </div>
+      </div>
+
+      <div class="flex justify-end">
+        <button type="submit" class="px-4 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm">Create Package</button>
+      </div>
+    </form>
+  </div>
+  </div>
+{% endblock %}
+
+

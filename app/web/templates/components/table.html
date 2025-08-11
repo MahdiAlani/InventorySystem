@@ -76,7 +76,7 @@
                 </thead>
                 <tbody>
                   {% for l in t.lines %}
-                  <tr>
+                  <tr class="tx-line {% if loop.index0 >= 10 %}hidden{% endif %}" data-index="{{ loop.index0 }}">
                     <td class="py-1 font-medium">{{ l.product_name }}</td>
                     <td class="py-1 text-center">{{ l.lot_code }}</td>
                     <td class="py-1 text-center">{{ l.package_barcode }}</td>
@@ -85,6 +85,24 @@
                   {% endfor %}
                 </tbody>
               </table>
+              {% set total_lines = t.lines|length %}
+              {% if total_lines > 10 %}
+              <nav class="flex items-center justify-between pt-3" aria-label="Lines navigation"
+                   data-lines-pagination data-txid="{{ t.id }}" data-total="{{ total_lines }}" data-limit="10" data-offset="0">
+                <span class="text-xs text-gray-500">
+                  Showing <span class="font-semibold text-gray-900" data-showing-start>1</span>-<span class="font-semibold text-gray-900" data-showing-end>{{ 10 if total_lines > 10 else total_lines }}</span>
+                  of <span class="font-semibold text-gray-900" data-total>{{ total_lines }}</span>
+                </span>
+                <div class="inline-flex -space-x-px text-xs h-7">
+                  <button type="button" class="line-page-prev flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                    Previous
+                  </button>
+                  <button type="button" class="line-page-next flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700">
+                    Next
+                  </button>
+                </div>
+              </nav>
+              {% endif %}
             </div>
           </td>
         </tr>

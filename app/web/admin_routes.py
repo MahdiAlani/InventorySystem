@@ -1,6 +1,7 @@
 """Admin web interface routes."""
 from fastapi import APIRouter, Request, Depends, Form, HTTPException
 from fastapi.responses import HTMLResponse
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from typing import Optional
 
@@ -48,6 +49,23 @@ from app.services.product import (
     delete_product as delete_product_service,
     get_product as get_product_service,
 )
+from app.services.transactions import (
+    list_transactions as list_transactions_service,
+    get_transaction as get_transaction_service,
+    update_transaction as update_transaction_service,
+    delete_transaction as delete_transaction_service,
+    revert_transaction as revert_transaction_service,
+)
+from app.services.packages import (
+    list_packages as list_packages_service,
+    create_package as create_package_service,
+    update_package as update_package_service,
+    delete_package as delete_package_service,
+)
+from app.schemas.transaction import TransactionUpdate
+from app.schemas.package import PackageCreate, PackageUpdate
+from app.models.enums import TxType, TransactionStatus, PackageStatus
+from app.models.package import Package
 from app.schemas.user import UserCreate
 from app.schemas.category import CategoryCreate, CategoryUpdate
 from app.schemas.storage_location import StorageLocationCreate, StorageLocationUpdate
@@ -73,6 +91,15 @@ def admin_page(
     categories = list_categories_service(db)
     locations = list_locations_service(db=db)
     uoms = list_uoms_service(db=db)
+    # Transactions for the admin tab (newest first)
+    transactions = list_transactions_service(db=db)
+    # Packages for admin tab
+    packages = list_packages_service(db=db)
+    # Simple user lookup to display names next to user_id
+    user_lookup: dict[int, str] = {}
+    for u in users:
+        full = f"{u.first_name} {u.last_name}".strip()
+        user_lookup[u.id] = full if full else u.email
     
     context = get_base_template_context(user, request=request)
     context.update({
@@ -81,10 +108,402 @@ def admin_page(
         "categories": categories,
         "locations": locations,
         "uoms": uoms,
+        "packages": packages,
+        "transactions": list(reversed(transactions)),
+        "user_lookup": user_lookup,
         "user_roles": [role.value for role in UserRole],
     })
     
     return templates.TemplateResponse("admin.html", context)
+
+
+# ==================== CSV EXPORT HELPERS ====================
+
+def _csv_response(filename: str, headers: list[str], rows: list[list[str]]):
+    import csv
+    from io import StringIO
+
+    buf = StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(headers)
+    for row in rows:
+        writer.writerow(row)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{filename}\"",
+        },
+    )
+
+
+@router.get("/admin/export/users.csv")
+def export_users_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+    users = list_users_service(db)
+    headers = ["id", "email", "first_name", "last_name", "role", "created_at", "updated_at"]
+    rows = [[str(u.id), u.email, u.first_name, u.last_name, u.role, u.created_at.isoformat(), u.updated_at.isoformat()] for u in users]
+    return _csv_response("users.csv", headers, rows)
+
+
+@router.get("/admin/export/products.csv")
+def export_products_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+    products = list_products_service(db=db)
+    headers = [
+        "id", "name", "ref", "supplier", "reorder_threshold", "units_per_package",
+        "category_id", "category_name", "uom_id", "uom_label", "storage_temp",
+        "description", "price", "created_at", "updated_at"
+    ]
+    rows: list[list[str]] = []
+    for p in products:
+        category = getattr(p, "category", None)
+        uom = getattr(p, "uom", None)
+        rows.append([
+            str(p.id),
+            p.name,
+            p.ref,
+            p.supplier,
+            str(p.reorder_threshold),
+            str(p.units_per_package),
+            str(getattr(category, 'id', '')),
+            getattr(category, 'name', '') or '',
+            str(getattr(uom, 'id', '')),
+            getattr(uom, 'label', '') or '',
+            p.storage_temp,
+            p.description or '',
+            f"{p.price:.2f}" if p.price is not None else "",
+            p.created_at.isoformat() if p.created_at else '',
+            p.updated_at.isoformat() if p.updated_at else '',
+        ])
+    return _csv_response("products.csv", headers, rows)
+
+
+@router.get("/admin/export/categories.csv")
+def export_categories_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+    categories = list_categories_service(db)
+    headers = ["id", "name", "email_list", "created_at", "updated_at"]
+    rows = [[str(c.id), c.name, ", ".join(c.email_list or []), c.created_at.isoformat(), c.updated_at.isoformat()] for c in categories]
+    return _csv_response("categories.csv", headers, rows)
+
+
+@router.get("/admin/export/locations.csv")
+def export_locations_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+    locations = list_locations_service(db=db)
+    headers = ["id", "name", "description", "created_at", "updated_at"]
+    rows = [[str(l.id), l.name, l.description or "", l.created_at.isoformat(), l.updated_at.isoformat()] for l in locations]
+    return _csv_response("locations.csv", headers, rows)
+
+
+@router.get("/admin/export/uoms.csv")
+def export_uoms_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+    uoms = list_uoms_service(db=db)
+    headers = ["id", "label", "created_at", "updated_at"]
+    rows = [[str(u.id), u.label, u.created_at.isoformat(), u.updated_at.isoformat()] for u in uoms]
+    return _csv_response("uoms.csv", headers, rows)
+
+
+@router.get("/admin/export/transactions.csv")
+def export_transactions_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+    from sqlalchemy.orm import joinedload
+    from app.models.transaction import Transaction
+    from app.models.transaction_line import TransactionLine
+    from app.models.package import Package
+    from app.models.lot import Lot
+    from app.models.product import Product
+
+    txs = (
+        db.query(Transaction)
+        .options(
+            joinedload(Transaction.user),
+            joinedload(Transaction.transaction_lines)
+            .joinedload(TransactionLine.package)
+            .joinedload(Package.lot)
+            .joinedload(Lot.product)
+        )
+        .order_by(Transaction.created_at.desc())
+        .all()
+    )
+    headers = [
+        "tx_id", "tx_type", "tx_status", "tx_created_at", "tx_updated_at",
+        "user_id", "user_email", "user_first_name", "user_last_name",
+        "line_id", "package_id", "package_barcode", "package_units_change",
+        "lot_id", "lot_serial", "product_id", "product_name"
+    ]
+    rows: list[list[str]] = []
+    for tx in txs:
+        for line in tx.transaction_lines:
+            pkg = line.package
+            lot = pkg.lot if pkg else None
+            product = lot.product if lot else None
+            rows.append([
+                str(tx.id),
+                tx.type.value if tx.type else '',
+                tx.status.value if tx.status else '',
+                tx.created_at.isoformat() if tx.created_at else '',
+                tx.updated_at.isoformat() if tx.updated_at else '',
+                str(getattr(tx.user, 'id', '')),
+                getattr(tx.user, 'email', '') or '',
+                getattr(tx.user, 'first_name', '') or '',
+                getattr(tx.user, 'last_name', '') or '',
+                str(line.id),
+                str(getattr(pkg, 'id', '')),
+                getattr(pkg, 'barcode', '') or '',
+                str(getattr(line, 'quantity_change', '')),
+                str(getattr(lot, 'id', '')),
+                getattr(lot, 'serial', '') or '',
+                str(getattr(product, 'id', '')),
+                getattr(product, 'name', '') or '',
+            ])
+    return _csv_response("transactions.csv", headers, rows)
+
+
+@router.get("/admin/export/packages.csv")
+def export_packages_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+    from sqlalchemy.orm import joinedload
+    from app.models.package import Package
+    from app.models.lot import Lot
+    from app.models.product import Product
+    from app.models.storage_location import StorageLocation
+
+    pkgs = (
+        db.query(Package)
+        .options(
+            joinedload(Package.lot).joinedload(Lot.product),
+            joinedload(Package.storage_location),
+            joinedload(Package.reserved_by),
+            joinedload(Package.received_by),
+        )
+        .order_by(Package.barcode)
+        .all()
+    )
+    headers = [
+        "id", "barcode", "seq", "units_remaining", "status",
+        "lot_id", "lot_serial", "product_id", "product_name",
+        "storage_location_id", "storage_location_name",
+        "reserved_by_id", "reserved_at", "received_by_id",
+        "temp_on_arrival", "expiration_date", "created_at", "updated_at"
+    ]
+    rows: list[list[str]] = []
+    for p in pkgs:
+        lot = p.lot
+        product = lot.product if lot else None
+        rows.append([
+            str(p.id),
+            p.barcode,
+            str(p.seq),
+            str(p.units_remaining),
+            p.status.value if p.status else '',
+            str(getattr(lot, 'id', '')),
+            getattr(lot, 'serial', '') or '',
+            str(getattr(product, 'id', '')),
+            getattr(product, 'name', '') or '',
+            str(getattr(p.storage_location, 'id', '')),
+            getattr(p.storage_location, 'name', '') or '',
+            str(getattr(p, 'reserved_by_id', '') or ''),
+            p.reserved_at.isoformat() if p.reserved_at else '',
+            str(getattr(p, 'received_by_id', '') or ''),
+            p.temp_on_arrival or '',
+            p.expiration_date.isoformat() if p.expiration_date else '',
+            p.created_at.isoformat() if p.created_at else '',
+            p.updated_at.isoformat() if p.updated_at else '',
+        ])
+    return _csv_response("packages.csv", headers, rows)
+
+
+# ==================== PACKAGE MANAGEMENT ====================
+
+@router.get("/admin/packages/new", response_class=HTMLResponse)
+def package_new_form(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    from app.models.lot import Lot
+    from app.models.storage_location import StorageLocation
+    lots = db.query(Lot).order_by(Lot.serial).all()
+    locations = db.query(StorageLocation).order_by(StorageLocation.name).all()
+    context = get_base_template_context(user, request=request)
+    context.update({
+        "lots": lots,
+        "locations": locations,
+        "package_statuses": [s.value for s in PackageStatus],
+    })
+    return templates.TemplateResponse("admin/package_new.html", context)
+
+
+@router.post("/admin/packages/new")
+def package_create(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    barcode: str = Form(...),
+    seq: int = Form(...),
+    units_remaining: int = Form(...),
+    lot_id: int = Form(...),
+    storage_location_id: int = Form(...),
+    temp_on_arrival: str | None = Form(None),
+    status: str | None = Form(None),
+    expiration_date: str | None = Form(None),
+):
+    try:
+        from datetime import date
+        exp = date.fromisoformat(expiration_date) if expiration_date else None
+        payload = PackageCreate(
+            barcode=barcode,
+            seq=seq,
+            units_remaining=units_remaining,
+            lot_id=lot_id,
+            storage_location_id=storage_location_id,
+            temp_on_arrival=temp_on_arrival,
+            status=PackageStatus(status) if status else None,
+            expiration_date=exp,
+        )
+        create_package_service(payload, user, db)
+        return toast_response("Package created successfully!", redirect="/admin#packages")
+    except Exception as e:
+        return toast_response(f"Error creating package: {str(e)}", success=False, status_code=400)
+
+
+@router.get("/admin/packages/{package_id}/panel", response_class=HTMLResponse)
+def package_panel(
+    request: Request,
+    package_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    from app.models.lot import Lot
+    from app.models.storage_location import StorageLocation
+    pkg = db.get(Package, package_id)
+    if not pkg:
+        raise HTTPException(status_code=404, detail="Package not found")
+    lots = db.query(Lot).order_by(Lot.serial).all()
+    locations = db.query(StorageLocation).order_by(StorageLocation.name).all()
+    context = get_base_template_context(user, request=request)
+    context.update({
+        "pkg": pkg,
+        "lots": lots,
+        "locations": locations,
+        "package_statuses": [s.value for s in PackageStatus],
+    })
+    return templates.TemplateResponse("admin/panels/package_panel.html", context)
+
+
+@router.put("/admin/packages/{package_id}")
+def package_update(
+    request: Request,
+    package_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    barcode: str | None = Form(None),
+    seq: int | None = Form(None),
+    units_remaining: int | None = Form(None),
+    lot_id: int | None = Form(None),
+    storage_location_id: int | None = Form(None),
+    temp_on_arrival: str | None = Form(None),
+    status: str | None = Form(None),
+    expiration_date: str | None = Form(None),
+):
+    try:
+        from datetime import date
+        exp = date.fromisoformat(expiration_date) if expiration_date else None
+        payload = PackageUpdate(
+            barcode=barcode,
+            seq=seq,
+            units_remaining=units_remaining,
+            lot_id=lot_id,
+            storage_location_id=storage_location_id,
+            temp_on_arrival=temp_on_arrival,
+            status=PackageStatus(status) if status else None,
+            expiration_date=exp,
+        )
+        update_package_service(package_id, payload, db)
+        return toast_response("Package updated successfully!", redirect="/admin#packages")
+    except Exception as e:
+        return toast_response(f"Error updating package: {str(e)}", success=False, status_code=400)
+
+
+@router.delete("/admin/packages/{package_id}")
+def package_delete(
+    request: Request,
+    package_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    try:
+        delete_package_service(package_id, db)
+        return toast_response("Package deleted successfully!", redirect="/admin#packages")
+    except Exception as e:
+        return toast_response(f"Error deleting package: {str(e)}", success=False, status_code=400)
+
+
+# ==================== TRANSACTIONS ====================
+
+@router.get("/admin/transactions/{transaction_id}/panel", response_class=HTMLResponse)
+def transaction_panel(
+    request: Request,
+    transaction_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Inline edit panel for a transaction."""
+    tx = get_transaction_service(transaction_id, db)
+    users = list_users_service(db)
+    context = get_base_template_context(user, request=request)
+    context.update({
+        "transaction": tx,
+        "tx_types": [t.value for t in TxType],
+        "tx_statuses": [s.value for s in TransactionStatus],
+        "users": users,
+    })
+    return templates.TemplateResponse("admin/panels/transaction_panel.html", context)
+
+
+@router.put("/admin/transactions/{transaction_id}")
+def transaction_update(
+    request: Request,
+    transaction_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    user_id: int = Form(...),
+    type: str = Form(...),
+    status: str = Form(...),
+    note: str | None = Form(None),
+):
+    """Update a transaction."""
+    try:
+        update_data = TransactionUpdate(
+            user_id=user_id,
+            type=TxType(type),
+            status=TransactionStatus(status),
+            note=note,
+        )
+        update_transaction_service(transaction_id, update_data, db)
+        return toast_response("Transaction updated successfully!", redirect="/admin#transactions")
+    except Exception as e:
+        return toast_response(f"Error updating transaction: {str(e)}", success=False, status_code=400)
+
+
+@router.delete("/admin/transactions/{transaction_id}")
+def transaction_revert(
+    request: Request,
+    transaction_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Revert a transaction and remove it completely."""
+    try:
+        revert_transaction_service(transaction_id, db)
+        return toast_response("Transaction reverted successfully!", redirect="/admin#transactions")
+    except Exception as e:
+        return toast_response(f"Error reverting transaction: {str(e)}", success=False, status_code=400)
 
 
 # ==================== USER MANAGEMENT ====================
@@ -559,7 +978,7 @@ def product_update(
     uom_id: int = Form(...),
     storage_temp: str = Form(...),
     description: str | None = Form(None),
-    price: float = Form(0),
+    price: float = Form(0.0),
 ):
     """Update product."""
     try:
@@ -570,7 +989,7 @@ def product_update(
             uom_id=uom_id,
             storage_temp=storage_temp,
             description=description,
-            price=price,
+            price=float(price) if price is not None else None,
         )
         update_product_service(product_id, update_data, db)
         return toast_response("Product updated successfully!", redirect="/admin#products")

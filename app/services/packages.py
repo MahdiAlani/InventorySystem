@@ -1,5 +1,6 @@
 from fastapi import Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
+from app.models.lot import Lot
 from app.db.sqlite import get_db
 from app.models.package import Package
 from app.schemas.package import PackageCreate, PackageUpdate
@@ -19,7 +20,10 @@ def list_packages(
     db: Session = Depends(get_db),
 ):
     """List packages with optional filters by *barcode* (partial, ILIKE), *status*, *lot_id* or *storage_location_id*."""
-    query = db.query(Package)
+    query = db.query(Package).options(
+        joinedload(Package.lot).joinedload(Lot.product),
+        joinedload(Package.storage_location),
+    )
     if barcode:
         query = query.filter(Package.barcode.ilike(f"%{barcode}%"))
     if status:
@@ -94,3 +98,15 @@ def update_package(package_id: int, data: PackageUpdate, db: Session = Depends(g
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Package update conflict")
     return pkg
+
+
+def delete_package(package_id: int, db: Session = Depends(get_db)):
+    pkg = db.get(Package, package_id)
+    if not pkg:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Package not found")
+    # Prevent deletion if referenced by transactions
+    if pkg.transaction_lines and len(pkg.transaction_lines) > 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete a package with recorded transactions")
+    db.delete(pkg)
+    db.commit()
+    return {"ok": True}

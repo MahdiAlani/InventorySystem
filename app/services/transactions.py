@@ -5,11 +5,13 @@ from datetime import date
 
 from app.db.sqlite import get_db
 from app.models.transaction import Transaction
-from app.schemas.transaction import TransactionCreate
+from app.schemas.transaction import TransactionCreate, TransactionUpdate
 from app.models.enums import TxType
 from app.models.user import User
 from app.models.transaction_line import TransactionLine
 from app.schemas.transaction_line import TransactionLineCreate, TransactionLineRead
+from app.models.package import Package
+from app.models.lot import Lot
 
 
 def list_transactions(
@@ -59,6 +61,87 @@ def get_transaction(transaction_id: int, db: Session = Depends(get_db)):
     if not transaction:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
     return transaction
+
+
+def update_transaction(transaction_id: int, data: TransactionUpdate, db: Session = Depends(get_db)):
+    """Update a transaction's fields."""
+    tx: Transaction | None = db.get(Transaction, transaction_id)
+    if not tx:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
+
+    payload = data.model_dump(exclude_unset=True)
+    for key, value in payload.items():
+        setattr(tx, key, value)
+
+    db.commit()
+    db.refresh(tx)
+    return tx
+
+
+def delete_transaction(transaction_id: int, db: Session = Depends(get_db)):
+    """Delete a transaction and its lines."""
+    tx: Transaction | None = db.get(Transaction, transaction_id)
+    if not tx:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
+    db.delete(tx)
+    db.commit()
+    return {"ok": True}
+
+
+def revert_transaction(transaction_id: int, db: Session = Depends(get_db)):
+    """Revert a transaction's effects and remove it entirely.
+
+    - For check-in: delete packages created by this transaction (only if no later activity), then delete tx
+    - For check-out: restore units to packages, then delete tx
+    - For adjust: invert quantity changes on packages, then delete tx
+    """
+    tx: Transaction | None = db.get(Transaction, transaction_id)
+    if not tx:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
+
+    if tx.type == TxType.check_in:
+        # Ensure packages referenced by this tx have no other lines
+        affected_lot_ids: set[int] = set()
+        for line in tx.transaction_lines:
+            pkg: Package = line.package
+            other_lines = [l for l in pkg.transaction_lines if l.transaction_id != tx.id]
+            if other_lines:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Cannot revert: package {pkg.barcode} has subsequent activity",
+                )
+        # Safe to delete packages
+        for line in list(tx.transaction_lines):
+            pkg = line.package
+            affected_lot_ids.add(pkg.lot_id)
+            db.delete(pkg)
+        db.flush()
+        # Optionally delete empty lots
+        for lot_id in affected_lot_ids:
+            lot = db.get(Lot, lot_id)
+            if lot and not lot.packages:
+                db.delete(lot)
+        db.delete(tx)
+        db.commit()
+        return {"ok": True, "reverted": True}
+
+    if tx.type == TxType.check_out:
+        for line in tx.transaction_lines:
+            pkg: Package = line.package
+            pkg.units_remaining += line.quantity_change
+            pkg.reserved_by_id = None
+            pkg.reserved_at = None
+        db.delete(tx)
+        db.commit()
+        return {"ok": True, "reverted": True}
+
+    # Adjust: invert the quantity change
+    for line in tx.transaction_lines:
+        pkg: Package = line.package
+        pkg.units_remaining -= line.quantity_change
+    db.delete(tx)
+    db.commit()
+    return {"ok": True, "reverted": True}
 
 def create_transaction_line(data: TransactionLineCreate, db: Session = Depends(get_db)):
     """Create a new transaction line."""
