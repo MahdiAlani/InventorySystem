@@ -12,16 +12,38 @@
   <script src="https://unpkg.com/@yaireo/tagify"></script>
   <!-- HTMX -->
   <script src="https://unpkg.com/htmx.org@1.9.6"></script>
+  <!-- App JS (notifications + toast handling for HX-Trigger) -->
+  <script type="module" src="{{ url_for('static', path='js/app.js') }}" defer></script>
   <script>
     /* Initialise Tagify on any email tag input; works for initial load and HTMX swaps */
     function initTagifyEmailInputs(root = document) {
       root.querySelectorAll('input.tagify-email:not(.tagify-initialised)')?.forEach(el => {
-        new Tagify(el, {
+        // Clean up any existing Tagify instance
+        if (el.tagify) {
+          el.tagify.destroy();
+        }
+        
+        const tagify = new Tagify(el, {
           pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
           delimiters: ",",
-          dropdown: { enabled: 0 }
+          dropdown: { enabled: 0 },
+          originalInputValueFormat: valuesArr => valuesArr.map(item => item.value).join(',')
         });
+        
+        // Store reference for cleanup
+        el.tagify = tagify;
         el.classList.add('tagify-initialised');
+      });
+    }
+    
+    // Function to clean up Tagify instances
+    function cleanupTagifyInputs(root = document) {
+      root.querySelectorAll('input.tagify-email.tagify-initialised')?.forEach(el => {
+        if (el.tagify) {
+          el.tagify.destroy();
+          el.tagify = null;
+        }
+        el.classList.remove('tagify-initialised');
       });
     }
 

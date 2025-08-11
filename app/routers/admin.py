@@ -21,16 +21,30 @@ from app.services.users import (
     list_users as list_users_service,
     create_user as create_user_service,
     update_user as update_user_service,
+    delete_user as delete_user_service,
 )
 from app.services.categories import (
     list_categories as list_categories_service,
     create_category as create_category_service,
     update_category as update_category_service,
+    delete_category as delete_category_service,
 )
 from app.services.storage_locations import (
     list_locations as list_locations_service,
     create_location as create_location_service,
     update_location as update_location_service,
+    delete_location as delete_location_service,
+)
+from app.services.uom import (
+    list_uoms as list_uoms_service,
+    create_uom as create_uom_service,
+    update_uom as update_uom_service,
+    delete_uom as delete_uom_service,
+)
+from app.schemas.unit_of_measure import (
+    UnitOfMeasureCreate,
+    UnitOfMeasureRead,
+    UnitOfMeasureUpdate,
 )
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -52,6 +66,11 @@ def update_user(user_id: int, data: UserAdminUpdate, db: Session = Depends(get_d
     return update_user_service(user_id, data, db)
 
 
+@router.delete("/users/{user_id}")
+def delete_user(user_id: int, db: Session = Depends(get_db)):
+    return delete_user_service(user_id, db)
+
+
 # -------------------- Categories --------------------
 
 @router.get("/categories", response_model=list[CategoryRead])
@@ -69,6 +88,11 @@ def update_category(category_id: int, data: CategoryUpdate, db: Session = Depend
     return update_category_service(category_id, data, db)
 
 
+@router.delete("/categories/{category_id}")
+def delete_category(category_id: int, db: Session = Depends(get_db)):
+    return delete_category_service(category_id, db)
+
+
 # -------------------- Storage Locations --------------------
 
 @router.get("/locations", response_model=list[StorageLocationRead])
@@ -83,4 +107,31 @@ def create_location(data: StorageLocationCreate, db: Session = Depends(get_db)):
 
 @router.put("/locations/{location_id}", response_model=StorageLocationRead)
 def update_location(location_id: int, data: StorageLocationUpdate, db: Session = Depends(get_db)):
-    return update_location_service(location_id, data, db) 
+    return update_location_service(location_id, data, db)
+
+
+@router.delete("/locations/{location_id}")
+def delete_location(location_id: int, db: Session = Depends(get_db)):
+    return delete_location_service(location_id, db)
+
+
+# -------------------- Units of Measure --------------------
+
+@router.get("/uoms", response_model=list[UnitOfMeasureRead])
+def list_uoms(db: Session = Depends(get_db)):
+    return list_uoms_service(db=db)
+
+
+@router.post("/uoms", response_model=UnitOfMeasureRead, status_code=status.HTTP_201_CREATED)
+def create_uom(data: UnitOfMeasureCreate, db: Session = Depends(get_db)):
+    return create_uom_service(data, db)
+
+
+@router.put("/uoms/{uom_id}", response_model=UnitOfMeasureRead)
+def update_uom(uom_id: int, data: UnitOfMeasureUpdate, db: Session = Depends(get_db)):
+    return update_uom_service(uom_id, data, db)
+
+
+@router.delete("/uoms/{uom_id}")
+def delete_uom(uom_id: int, db: Session = Depends(get_db)):
+    return delete_uom_service(uom_id, db) 

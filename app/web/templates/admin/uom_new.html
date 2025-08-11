@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Add Unit of Measure{% endblock %}
+
+{% block content %}
+<div class="py-10">
+  <div class="mx-auto max-w-lg px-6 bg-white shadow rounded-lg py-8">
+    <h1 class="text-2xl font-semibold mb-6 text-center">Add New Unit of Measure</h1>
+
+    <form method="post" hx-post="/admin/uoms/new" hx-target="#toast-container" hx-swap="none" class="space-y-6">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Label</label>
+        <input type="text" name="label" required maxlength="40" placeholder="e.g., ml, g, units" class="w-full border-gray-300 rounded-md shadow-sm">
+      </div>
+      
+      <div class="flex justify-end gap-3">
+        <a href="/admin#uoms" class="px-4 py-2 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm">Cancel</a>
+        <button type="submit" class="px-4 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm">Create Unit</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -17,6 +17,11 @@ def list_locations(
     return query.order_by(StorageLocation.name).all()
 
 
+def get_location_by_id(location_id: int, db: Session = Depends(get_db)) -> StorageLocation | None:
+    """Get a storage location by ID."""
+    return db.query(StorageLocation).filter(StorageLocation.id == location_id).first()
+
+
 # New: Create location
 from fastapi import HTTPException, status
 from app.schemas.storage_location import StorageLocationCreate, StorageLocationUpdate
@@ -54,3 +59,23 @@ def update_location(location_id: int, data: StorageLocationUpdate, db: Session =
     db.commit()
     db.refresh(location)
     return location
+
+
+def delete_location(location_id: int, db: Session = Depends(get_db)):
+    """Delete a storage location."""
+    location: StorageLocation | None = db.get(StorageLocation, location_id)
+    if not location:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage location not found")
+    
+    # Check if location is being used by any packages
+    from app.models.package import Package
+    package_count = db.query(Package).filter(Package.storage_location_id == location_id).count()
+    if package_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot delete storage location: {package_count} package(s) are stored here"
+        )
+    
+    db.delete(location)
+    db.commit()
+    return {"message": "Storage location deleted successfully"}

@@ -1,0 +1,80 @@
+{% set colspan = 5 %}
+<tr id="panel-products-{{ product.id }}" class="bg-gray-50">
+  <td colspan="{{ colspan }}" class="p-4">
+    <form
+      hx-put="/admin/products/{{ product.id }}"
+      hx-target="closest tr"
+      hx-swap="outerHTML"
+      class="space-y-4 mb-6"
+    >
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Name</label>
+          <input type="text" name="name" value="{{ product.name }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Supplier</label>
+          <input type="text" name="supplier" value="{{ product.supplier }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Reference (SKU)</label>
+          <input type="text" name="ref" value="{{ product.ref }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" disabled>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Category</label>
+          <select name="category_id" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
+            {% for c in categories %}
+            <option value="{{ c.id }}" {% if c.id == product.category_id %}selected{% endif %}>{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Units per Package</label>
+          <input type="number" name="units_per_package" value="{{ product.units_per_package }}" min="1" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Unit of Measure</label>
+          <select name="uom_id" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
+            {% for u in uoms %}
+            <option value="{{ u.id }}" {% if u.id == product.uom_id %}selected{% endif %}>{{ u.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Storage Condition</label>
+          <input type="text" name="storage_temp" value="{{ product.storage_temp }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Reorder Threshold</label>
+          <input type="number" name="reorder_threshold" value="{{ product.reorder_threshold }}" min="0" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-sm font-medium text-gray-700">Description</label>
+          <textarea name="description" rows="3" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">{{ product.description }}</textarea>
+        </div>
+      </div>
+      <div class="text-right">
+        <button type="submit" class="px-4 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm">Save</button>
+      </div>
+    </form>
+
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm text-left text-gray-700">
+        <thead class="bg-gray-100 uppercase tracking-wider text-xs">
+          <tr>
+            <th class="px-3 py-2">Lot #</th>
+            <th class="px-3 py-2">Expiry</th>
+            <th class="px-3 py-2 text-right">Packages</th>
+            <th class="px-3 py-2 text-right">Units/pkg</th>
+            <th class="px-3 py-2">Location</th>
+          </tr>
+        </thead>
+        <tbody hx-get="/product/{{ product.id }}/lots" hx-trigger="load" hx-target="this" hx-swap="innerHTML">
+          <tr><td colspan="6" class="px-3 py-2 text-center text-gray-500">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </td>
+</tr>
+
+

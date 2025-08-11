@@ -3,7 +3,7 @@
   <td colspan="{{ colspan }}" class="p-4">
     <!-- Product form -->
     <form
-      hx-put="/product/{{ product.id }}/update"
+      hx-put="/admin/products/{{ product.id }}"
       hx-target="closest tr"
       hx-swap="outerHTML"
       class="space-y-4 mb-6"

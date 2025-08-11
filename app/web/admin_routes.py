@@ -1,0 +1,594 @@
+"""Admin web interface routes."""
+from fastapi import APIRouter, Request, Depends, Form, HTTPException
+from fastapi.responses import HTMLResponse
+from sqlalchemy.orm import Session
+from typing import Optional
+
+from app.db.sqlite import get_db
+from app.core.security import get_current_user, require_admin
+from app.core.toast import toast_response
+from app.models.user import User
+from app.models.enums import UserRole
+from app.models.category import Category
+from app.models.storage_location import StorageLocation
+from app.models.unit_of_measure import UnitOfMeasure
+from app.web.utils import templates, get_base_template_context
+from app.services.users import (
+    list_users as list_users_service,
+    create_user as create_user_service,
+    update_user as update_user_service,
+    delete_user as delete_user_service,
+    get_user_by_id as get_user_by_id_service,
+)
+from app.services.categories import (
+    list_categories as list_categories_service,
+    create_category as create_category_service,
+    update_category as update_category_service,
+    delete_category as delete_category_service,
+    get_category_by_id as get_category_by_id_service,
+)
+from app.services.storage_locations import (
+    list_locations as list_locations_service,
+    create_location as create_location_service,
+    update_location as update_location_service,
+    delete_location as delete_location_service,
+    get_location_by_id as get_location_by_id_service,
+)
+from app.services.uom import (
+    list_uoms as list_uoms_service,
+    create_uom as create_uom_service,
+    update_uom as update_uom_service,
+    delete_uom as delete_uom_service,
+    get_uom_by_id as get_uom_by_id_service,
+)
+from app.services.product import (
+    list_products as list_products_service,
+    create_product as create_product_service,
+    update_product as update_product_service,
+    delete_product as delete_product_service,
+    get_product as get_product_service,
+)
+from app.schemas.user import UserCreate
+from app.schemas.category import CategoryCreate, CategoryUpdate
+from app.schemas.storage_location import StorageLocationCreate, StorageLocationUpdate
+from app.schemas.unit_of_measure import UnitOfMeasureCreate, UnitOfMeasureUpdate
+from app.schemas.product import ProductCreate, ProductUpdate
+
+router = APIRouter()
+
+
+# ==================== MAIN ADMIN PAGE ====================
+
+@router.get("/admin", response_class=HTMLResponse)
+def admin_page(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Admin dashboard with all CRUD operations."""
+    # Fetch all data for the admin panel
+    users = list_users_service(db)
+    products = list_products_service(db=db)
+    categories = list_categories_service(db)
+    locations = list_locations_service(db=db)
+    uoms = list_uoms_service(db=db)
+    
+    context = get_base_template_context(user, request=request)
+    context.update({
+        "users": users,
+        "products": products,
+        "categories": categories,
+        "locations": locations,
+        "uoms": uoms,
+        "user_roles": [role.value for role in UserRole],
+    })
+    
+    return templates.TemplateResponse("admin.html", context)
+
+
+# ==================== USER MANAGEMENT ====================
+
+@router.get("/admin/users/new", response_class=HTMLResponse)
+def user_new_form(
+    request: Request,
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Show form to create a new user."""
+    context = get_base_template_context(user, request=request)
+    context.update({
+        "user_roles": [role.value for role in UserRole],
+    })
+    return templates.TemplateResponse("admin/user_new.html", context)
+
+
+@router.post("/admin/users/new")
+def user_create(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    email: str = Form(...),
+    first_name: str = Form(...),
+    last_name: str = Form(...),
+    password: str = Form(...),
+    role: str = Form(...),
+):
+    """Create a new user."""
+    try:
+        user_data = UserCreate(
+            email=email,
+            first_name=first_name,
+            last_name=last_name,
+            password=password,
+            role=UserRole(role)
+        )
+        create_user_service(user_data, db)
+        return toast_response("User created successfully!", redirect="/admin")
+    except Exception as e:
+        return toast_response(f"Error creating user: {str(e)}", success=False, status_code=400)
+
+
+@router.get("/admin/users/{user_id}/panel", response_class=HTMLResponse)
+def user_panel(
+    request: Request,
+    user_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Get edit panel for a user."""
+    target_user = get_user_by_id_service(user_id, db)
+    if not target_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    context = get_base_template_context(user, request=request)
+    context.update({
+        "user": target_user,
+        "user_roles": [role.value for role in UserRole],
+    })
+    
+    return templates.TemplateResponse("admin/panels/user_panel.html", context)
+
+
+@router.put("/admin/users/{user_id}")
+def user_update(
+    request: Request,
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    email: str = Form(...),
+    first_name: str = Form(...),
+    last_name: str = Form(...),
+    role: str = Form(...),
+    password: Optional[str] = Form(None),
+):
+    """Update user."""
+    try:
+        from app.schemas.user import UserUpdate
+        update_data = UserUpdate(
+            email=email,
+            first_name=first_name,
+            last_name=last_name,
+            role=UserRole(role),
+            password=password if password else None
+        )
+        update_user_service(user_id, update_data, db)
+        return toast_response("User updated successfully!", redirect="/admin")
+    except Exception as e:
+        return toast_response(f"Error updating user: {str(e)}", success=False, status_code=400)
+
+
+@router.delete("/admin/users/{user_id}")
+def user_delete(
+    request: Request,
+    user_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Delete user."""
+    try:
+        delete_user_service(user_id, db)
+        return toast_response("User deleted successfully!", redirect="/admin")
+    except Exception as e:
+        return toast_response(f"Error deleting user: {str(e)}", success=False, status_code=400)
+
+
+# ==================== CATEGORY MANAGEMENT ====================
+
+@router.get("/admin/categories/new", response_class=HTMLResponse)
+def category_new_form(
+    request: Request,
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Show form to create a new category."""
+    context = get_base_template_context(user, request=request)
+    return templates.TemplateResponse("admin/category_new.html", context)
+
+
+@router.post("/admin/categories/new")
+def category_create(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    name: str = Form(...),
+    email_list: str = Form(...),
+):
+    """Create a new category."""
+    try:
+        # Parse email list (comma-separated)
+        emails = [email.strip() for email in email_list.split(",") if email.strip()]
+        category_data = CategoryCreate(name=name, email_list=emails)
+        create_category_service(category_data, db)
+        return toast_response("Category created successfully!", redirect="/admin#categories")
+    except Exception as e:
+        return toast_response(f"Error creating category: {str(e)}", success=False, status_code=400)
+
+
+@router.get("/admin/categories/{category_id}/panel", response_class=HTMLResponse)
+def category_panel(
+    request: Request,
+    category_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Get edit panel for a category."""
+    category = get_category_by_id_service(category_id, db)
+    if not category:
+        raise HTTPException(status_code=404, detail="Category not found")
+    
+    context = get_base_template_context(user, request=request)
+    context.update({"category": category})
+    
+    return templates.TemplateResponse("admin/panels/category_panel.html", context)
+
+
+@router.put("/admin/categories/{category_id}")
+def category_update(
+    request: Request,
+    category_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    name: str = Form(...),
+    email_list: str = Form(...),
+):
+    """Update category."""
+    try:
+        # Parse email list (comma-separated)
+        emails = [email.strip() for email in email_list.split(",") if email.strip()]
+        update_data = CategoryUpdate(name=name, email_list=emails)
+        update_category_service(category_id, update_data, db)
+        return toast_response("Category updated successfully!", redirect="/admin#categories")
+    except Exception as e:
+        return toast_response(f"Error updating category: {str(e)}", success=False, status_code=400)
+
+
+@router.delete("/admin/categories/{category_id}")
+def category_delete(
+    request: Request,
+    category_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Delete category."""
+    try:
+        delete_category_service(category_id, db)
+        return toast_response("Category deleted successfully!", redirect="/admin#categories")
+    except Exception as e:
+        return toast_response(f"Error deleting category: {str(e)}", success=False, status_code=400)
+
+
+# ==================== STORAGE LOCATION MANAGEMENT ====================
+
+@router.get("/admin/locations/new", response_class=HTMLResponse)
+def location_new_form(
+    request: Request,
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Show form to create a new storage location."""
+    context = get_base_template_context(user, request=request)
+    return templates.TemplateResponse("admin/location_new.html", context)
+
+
+@router.post("/admin/locations/new")
+def location_create(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    name: str = Form(...),
+    description: str = Form(""),
+):
+    """Create a new storage location."""
+    try:
+        location_data = StorageLocationCreate(
+            name=name,
+            description=description if description else None
+        )
+        create_location_service(location_data, db)
+        return toast_response("Storage location created successfully!", redirect="/admin#locations")
+    except Exception as e:
+        return toast_response(f"Error creating storage location: {str(e)}", success=False, status_code=400)
+
+
+@router.get("/admin/locations/{location_id}/panel", response_class=HTMLResponse)
+def location_panel(
+    request: Request,
+    location_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Get edit panel for a storage location."""
+    location = get_location_by_id_service(location_id, db)
+    if not location:
+        raise HTTPException(status_code=404, detail="Storage location not found")
+    
+    context = get_base_template_context(user, request=request)
+    context.update({"location": location})
+    
+    return templates.TemplateResponse("admin/panels/location_panel.html", context)
+
+
+@router.put("/admin/locations/{location_id}")
+def location_update(
+    request: Request,
+    location_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    name: str = Form(...),
+    description: str = Form(""),
+):
+    """Update storage location."""
+    try:
+        update_data = StorageLocationUpdate(
+            name=name,
+            description=description if description else None
+        )
+        update_location_service(location_id, update_data, db)
+        return toast_response("Storage location updated successfully!", redirect="/admin#locations")
+    except Exception as e:
+        return toast_response(f"Error updating storage location: {str(e)}", success=False, status_code=400)
+
+
+@router.delete("/admin/locations/{location_id}")
+def location_delete(
+    request: Request,
+    location_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Delete storage location."""
+    try:
+        delete_location_service(location_id, db)
+        return toast_response("Storage location deleted successfully!", redirect="/admin#locations")
+    except Exception as e:
+        return toast_response(f"Error deleting storage location: {str(e)}", success=False, status_code=400)
+
+
+# ==================== UNIT OF MEASURE MANAGEMENT ====================
+
+@router.get("/admin/uoms/new", response_class=HTMLResponse)
+def uom_new_form(
+    request: Request,
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Show form to create a new unit of measure."""
+    context = get_base_template_context(user, request=request)
+    return templates.TemplateResponse("admin/uom_new.html", context)
+
+
+@router.post("/admin/uoms/new")
+def uom_create(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    label: str = Form(...),
+):
+    """Create a new unit of measure."""
+    try:
+        uom_data = UnitOfMeasureCreate(label=label)
+        create_uom_service(uom_data, db)
+        return toast_response("Unit of measure created successfully!", redirect="/admin#uoms")
+    except Exception as e:
+        return toast_response(f"Error creating unit of measure: {str(e)}", success=False, status_code=400)
+
+
+@router.get("/admin/uoms/{uom_id}/panel", response_class=HTMLResponse)
+def uom_panel(
+    request: Request,
+    uom_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Get edit panel for a unit of measure."""
+    uom = get_uom_by_id_service(uom_id, db)
+    if not uom:
+        raise HTTPException(status_code=404, detail="Unit of measure not found")
+    
+    context = get_base_template_context(user, request=request)
+    context.update({"uom": uom})
+    
+    return templates.TemplateResponse("admin/panels/uom_panel.html", context)
+
+
+@router.put("/admin/uoms/{uom_id}")
+def uom_update(
+    request: Request,
+    uom_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    label: str = Form(...),
+):
+    """Update unit of measure."""
+    try:
+        update_data = UnitOfMeasureUpdate(label=label)
+        update_uom_service(uom_id, update_data, db)
+        return toast_response("Unit of measure updated successfully!", redirect="/admin#uoms")
+    except Exception as e:
+        return toast_response(f"Error updating unit of measure: {str(e)}", success=False, status_code=400)
+
+
+@router.delete("/admin/uoms/{uom_id}")
+def uom_delete(
+    request: Request,
+    uom_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Delete unit of measure."""
+    try:
+        delete_uom_service(uom_id, db)
+        return toast_response("Unit of measure deleted successfully!", redirect="/admin#uoms")
+    except Exception as e:
+        return toast_response(f"Error deleting unit of measure: {str(e)}", success=False, status_code=400)
+
+
+# ==================== PRODUCT MANAGEMENT ====================
+
+@router.get("/admin/products/new", response_class=HTMLResponse)
+def product_new_form(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Show form to create a new product."""
+    categories = db.query(Category).order_by(Category.name).all()
+    uoms = db.query(UnitOfMeasure).order_by(UnitOfMeasure.label).all()
+    context = get_base_template_context(user, request=request)
+    context.update({
+        "categories": categories,
+        "uoms": uoms,
+    })
+    return templates.TemplateResponse("admin/product_new.html", context)
+
+
+@router.post("/admin/products/new")
+def product_create(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    name: str = Form(...),
+    ref: str = Form(...),
+    units_per_package: int = Form(...),
+    reorder_threshold: int = Form(...),
+    supplier: str = Form(...),
+    category_id: int = Form(...),
+    uom_id: int = Form(...),
+    storage_temp: str = Form(...),
+    description: str | None = Form(None),
+    price: float = Form(0),
+):
+    """Create a new product."""
+    try:
+        payload = ProductCreate(
+            name=name,
+            ref=ref,
+            units_per_package=units_per_package,
+            reorder_threshold=reorder_threshold,
+            supplier=supplier,
+            category_id=category_id,
+            uom_id=uom_id,
+            storage_temp=storage_temp,
+            description=description,
+            price=price,
+        )
+        create_product_service(payload, db)
+        return toast_response("Product created successfully!", redirect="/admin#products")
+    except Exception as e:
+        return toast_response(f"Error creating product: {str(e)}", success=False, status_code=400)
+
+
+@router.get("/admin/products/{product_id}/panel", response_class=HTMLResponse)
+def product_panel(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Get edit panel for a product."""
+    product = get_product_service(product_id, db)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    categories = db.query(Category).order_by(Category.name).all()
+    uoms = db.query(UnitOfMeasure).order_by(UnitOfMeasure.label).all()
+
+    context = get_base_template_context(user, request=request)
+    context.update({
+        "product": product,
+        "categories": categories,
+        "uoms": uoms,
+        "editable": True,
+        "is_admin": True,
+    })
+
+    return templates.TemplateResponse("admin/panels/product_panel.html", context)
+
+
+@router.put("/admin/products/{product_id}")
+def product_update(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    name: str = Form(...),
+    supplier: str = Form(...),
+    units_per_package: int = Form(...),
+    reorder_threshold: int = Form(...),
+    category_id: int = Form(...),
+    uom_id: int = Form(...),
+    storage_temp: str = Form(...),
+    description: str | None = Form(None),
+    price: float = Form(0),
+):
+    """Update product."""
+    try:
+        update_data = ProductUpdate(
+            name=name,
+            category_id=category_id,
+            reorder_threshold=reorder_threshold,
+            uom_id=uom_id,
+            storage_temp=storage_temp,
+            description=description,
+            price=price,
+        )
+        update_product_service(product_id, update_data, db)
+        return toast_response("Product updated successfully!", redirect="/admin#products")
+    except Exception as e:
+        return toast_response(f"Error updating product: {str(e)}", success=False, status_code=400)
+
+
+@router.delete("/admin/products/{product_id}")
+def product_delete(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Delete product."""
+    try:
+        delete_product_service(product_id, db)
+        return toast_response("Product deleted successfully!", redirect="/admin#products")
+    except Exception as e:
+        return toast_response(f"Error deleting product: {str(e)}", success=False, status_code=400)

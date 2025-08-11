@@ -16,7 +16,7 @@
         </select>
       </div>
       {% if is_admin %}
-      <a href="/product/new" class="px-3 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm font-medium">Add Product</a>
+      <a href="/admin#products" class="px-3 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm font-medium">Manage Products</a>
       {% endif %}
     </div>
 
@@ -60,7 +60,7 @@
   const search = document.getElementById('search');
   const filter = document.getElementById('filter');
 
-  // Toggle caret
+  // Toggle caret -> show per-product packages panel
   tbl.addEventListener('click', (e)=>{
     const btn = e.target.closest('.caret-toggle');
     if(!btn) return;
@@ -72,7 +72,7 @@
       next.remove();
       return;
     }
-    htmx.ajax('GET', `/product/${id}/panel`, {target: row, swap: 'afterend'});
+    htmx.ajax('GET', `/stock/products/${id}/packages`, {target: row, swap: 'afterend'});
   });
 
   // Filtering

@@ -1,0 +1,31 @@
+{% set colspan = 3 %}
+<tr id="panel-category-{{ category.id }}" class="bg-gray-50">
+  <td colspan="{{ colspan }}" class="p-4">
+    <form
+      hx-put="/admin/categories/{{ category.id }}"
+      hx-target="#toast-container" hx-swap="beforeend"
+      class="space-y-4"
+    >
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Name</label>
+          <input type="text" name="name" value="{{ category.name }}" maxlength="40" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Email List</label>
+          <input type="text" name="email_list" value="{{ category.email_list | join(', ') }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base tagify-email" required>
+        </div>
+      </div>
+      
+      <div class="flex justify-between">
+        <button type="button" 
+                hx-delete="/admin/categories/{{ category.id }}"
+                hx-confirm="Are you sure you want to delete {{ category.name }}? This action cannot be undone."
+                class="px-4 py-2 rounded-md bg-red-600 text-white hover:bg-red-700 text-sm">
+          Delete Category
+        </button>
+        <button type="submit" class="px-4 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm">Save Changes</button>
+      </div>
+    </form>
+  </td>
+</tr>
