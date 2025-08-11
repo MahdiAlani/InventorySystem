@@ -14,19 +14,19 @@
     <!-- Tab Navigation -->
     <div class="border-b border-gray-200">
       <nav class="-mb-px flex space-x-8">
-        <button data-tab="users" class="active-tab py-2 px-4 border-b-2 border-transparent font-medium text-sm hover:text-gray-700 hover:border-gray-300 rounded-t-md">
+        <button data-tab="users" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md active-tab">
           Users
         </button>
-        <button data-tab="products" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300 rounded-t-md">
+        <button data-tab="products" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
           Products
         </button>
-        <button data-tab="categories" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300 rounded-t-md">
+        <button data-tab="categories" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
           Categories
         </button>
-        <button data-tab="locations" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300 rounded-t-md">
+        <button data-tab="locations" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
           Storage Locations
         </button>
-        <button data-tab="uoms" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300 rounded-t-md">
+        <button data-tab="uoms" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
           Units of Measure
         </button>
       </nav>
@@ -36,9 +36,10 @@
     <div data-tab-content="users" class="space-y-6">
       <div class="flex justify-between items-center">
         <h2 class="text-xl font-semibold text-gray-900">User Management</h2>
-        <a href="/admin/users/new" class="px-4 py-2 bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">
-          Add User
-        </a>
+        <div class="flex items-center gap-3" data-search-scope="users">
+          <input type="text" data-search-input placeholder="Search users…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/users/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add User</a>
+        </div>
       </div>
       
       <div class="bg-white shadow rounded-lg overflow-hidden">
@@ -83,9 +84,10 @@
     <div data-tab-content="products" class="space-y-6 hidden">
       <div class="flex justify-between items-center">
         <h2 class="text-xl font-semibold text-gray-900">Product Management</h2>
-        <a href="/admin/products/new" class="px-4 py-2 bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">
-          Add Product
-        </a>
+        <div class="flex items-center gap-3" data-search-scope="products">
+          <input type="text" data-search-input placeholder="Search products…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/products/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Product</a>
+        </div>
       </div>
 
       <div class="bg-white shadow rounded-lg overflow-hidden">
@@ -124,9 +126,10 @@
     <div data-tab-content="categories" class="space-y-6 hidden">
       <div class="flex justify-between items-center">
         <h2 class="text-xl font-semibold text-gray-900">Category Management</h2>
-        <a href="/admin/categories/new" class="px-4 py-2 bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">
-          Add Category
-        </a>
+        <div class="flex items-center gap-3" data-search-scope="categories">
+          <input type="text" data-search-input placeholder="Search categories…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/categories/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Category</a>
+        </div>
       </div>
       
       <div class="bg-white shadow rounded-lg overflow-hidden">
@@ -161,9 +164,10 @@
     <div data-tab-content="locations" class="space-y-6 hidden">
       <div class="flex justify-between items-center">
         <h2 class="text-xl font-semibold text-gray-900">Storage Location Management</h2>
-        <a href="/admin/locations/new" class="px-4 py-2 bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">
-          Add Location
-        </a>
+        <div class="flex items-center gap-3" data-search-scope="locations">
+          <input type="text" data-search-input placeholder="Search locations…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/locations/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Location</a>
+        </div>
       </div>
       
       <div class="bg-white shadow rounded-lg overflow-hidden">
@@ -198,9 +202,10 @@
     <div data-tab-content="uoms" class="space-y-6 hidden">
       <div class="flex justify-between items-center">
         <h2 class="text-xl font-semibold text-gray-900">Unit of Measure Management</h2>
-        <a href="/admin/uoms/new" class="px-4 py-2 bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">
-          Add Unit of Measure
-        </a>
+        <div class="flex items-center gap-3" data-search-scope="uoms">
+          <input type="text" data-search-input placeholder="Search units…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/uoms/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Unit of Measure</a>
+        </div>
       </div>
       
       <div class="bg-white shadow rounded-lg overflow-hidden">
@@ -234,56 +239,5 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script type="module" src="{{ url_for('static', path='js/notifications.js') }}" defer></script>
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  // Tab switching functionality
-  const tabs = document.querySelectorAll('[data-tab]');
-  const tabContents = document.querySelectorAll('[data-tab-content]');
-  
-  tabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-      const targetTab = tab.getAttribute('data-tab');
-      
-      // Update tab states
-      tabs.forEach(t => t.classList.remove('active-tab'));
-      tab.classList.add('active-tab');
-      
-      // Update content visibility
-      tabContents.forEach(content => {
-        if (content.getAttribute('data-tab-content') === targetTab) {
-          content.classList.remove('hidden');
-        } else {
-          content.classList.add('hidden');
-        }
-      });
-    });
-  });
-  
-  // Inline editing functionality (following stock page pattern)
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('.caret-toggle');
-    if (!btn) return;
-    
-    const type = btn.dataset.type; // use plural types: users, products, categories, locations, uoms
-    const id = btn.dataset.id;
-    const row = document.getElementById(`${type}-${id}`);
-    if (!row) return;
-    
-    const next = row.nextElementSibling;
-    if (next && next.id === `panel-${type}-${id}`) {
-      next.remove();
-      return;
-    }
-    
-    // Load the edit panel (pluralized resource path)
-    htmx.ajax('GET', `/admin/${type}s/${id}/panel`, { target: row, swap: 'afterend' });
-  });
-});
-</script>
-<style>
-.active-tab {
-  @apply bg-[#11485B] text-white border-[#11485B];
-}
-</style>
+<script type="module" src="{{ url_for('static', path='js/pages/admin.js') }}" defer></script>
 {% endblock %}

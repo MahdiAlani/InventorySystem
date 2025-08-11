@@ -1,5 +1,5 @@
 """Main web pages (dashboard, stock, admin)."""
-from fastapi import APIRouter, Request, Depends
+from fastapi import APIRouter, Request, Depends, Form
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session, joinedload
 from datetime import timezone
@@ -15,8 +15,10 @@ from app.models.package import Package
 from app.models.lot import Lot
 from app.models.product import Product
 from app.models.enums import PackageStatus
+from app.models.storage_location import StorageLocation
 from app.services.product import get_product
-from app.services.inventory import list_user_pending_checkouts, list_product_stock
+from app.services.inventory import list_user_pending_checkouts, list_product_stock, list_stock_by_category
+from sqlalchemy import or_
 from app.web.utils import templates, get_base_template_context
 
 
@@ -210,7 +212,7 @@ def stock_page(
     user: User = Depends(get_current_user),
 ):
     """Stock overview page."""
-    prod_rows = list_product_stock(db)
+    prod_rows = list_stock_by_category(db)
 
     return templates.TemplateResponse(
         "stock.html",
@@ -283,32 +285,55 @@ def product_lot_rows(
 def stock_product_packages_panel(
     request: Request,
     product_id: int,
+    q: str | None = None,
+    page: int = 1,
+    limit: int = 15,
     db: Session = Depends(get_db),
 ):
-    """Render a collapsible panel under a product row listing individual packages (read-only)."""
+    """Render a collapsible panel under a product row listing individual packages with search + pagination."""
+    page = max(1, page)
+    limit = max(5, min(limit, 100))
     product = get_product(product_id, db)
-    # Fetch packages for this product via lot relation
-    packages = (
+
+    base_q = (
         db.query(Package)
         .join(Package.lot)
+        .join(Package.storage_location)
         .options(
             joinedload(Package.lot),
             joinedload(Package.storage_location),
         )
         .filter(Lot.product_id == product.id)
-        .order_by(Lot.serial, Package.expiration_date, Package.barcode)
+    )
+
+    if q:
+        like = f"%{q}%"
+        base_q = base_q.filter(
+            or_(
+                Package.barcode.ilike(like),
+                Lot.serial.ilike(like),
+                StorageLocation.name.ilike(like),
+            )
+        )
+
+    total = base_q.count()
+    packages = (
+        base_q.order_by(Lot.serial, Package.expiration_date, Package.barcode)
+        .offset((page - 1) * limit)
+        .limit(limit)
         .all()
     )
 
-    # Transform for template
     rows: list[dict] = []
     for pkg in packages:
         rows.append(
             {
+                "id": pkg.id,
                 "barcode": pkg.barcode,
                 "lot_serial": pkg.lot.serial,
                 "expiration": pkg.expiration_date.isoformat() if pkg.expiration_date else "",
                 "location": pkg.storage_location.name,
+                "location_id": pkg.storage_location_id,
                 "units_remaining": pkg.units_remaining,
             }
         )
@@ -319,5 +344,46 @@ def stock_product_packages_panel(
             "request": request,
             "product": product,
             "rows": rows,
+            "q": q or "",
+            "page": page,
+            "limit": limit,
+            "total": total,
+            "is_admin": getattr(request.state, "user", None) and request.state.user.role == "admin",
         },
+    )
+
+@router.put("/stock/packages/{package_id}", response_class=HTMLResponse)
+def update_stock_package_row(
+    request: Request,
+    package_id: int,
+    units_remaining: int | None = Form(None),
+    storage_location_id: int | None = Form(None),
+    db: Session = Depends(get_db),
+):
+    """Update limited package fields and return a single table row for HTMX swap."""
+    pkg: Package | None = db.get(Package, package_id)
+    if not pkg:
+        return HTMLResponse("Package not found", status_code=404)
+
+    if units_remaining is not None:
+        pkg.units_remaining = max(0, units_remaining)
+    if storage_location_id is not None:
+        pkg.storage_location_id = storage_location_id
+
+    db.commit()
+    db.refresh(pkg)
+
+    row = {
+        "id": pkg.id,
+        "barcode": pkg.barcode,
+        "lot_serial": pkg.lot.serial,
+        "expiration": pkg.expiration_date.isoformat() if pkg.expiration_date else "",
+        "location": pkg.storage_location.name,
+        "location_id": pkg.storage_location_id,
+        "units_remaining": pkg.units_remaining,
+    }
+
+    return templates.TemplateResponse(
+        "components/stock_package_row.html",
+        {"request": request, "r": row, "is_admin": True},
     )

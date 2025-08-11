@@ -14,6 +14,7 @@ from app.models import (
     Transaction,
     TransactionLine,
     StorageLocation,
+    Category,
 )
 from app.models.enums import PackageStatus, TxType, TransactionStatus
 from app.core.security import NotFoundError
@@ -66,6 +67,81 @@ def list_product_stock(db: Session) -> list[dict]:
         )
 
     return rows
+
+
+def list_stock_by_category(db: Session) -> list[dict]:
+    """Group stock by category with per-product summaries and flags for UI.
+
+    Returns list of dicts:
+      - category_id
+      - category_name
+      - products: list of { id, name, ref, unopened, reorder_threshold, expiring }
+      - category_product_count
+    """
+
+    results: list[dict] = []
+    categories = db.query(Category).order_by(Category.name.asc()).all()
+
+    from datetime import date, timedelta
+
+    for cat in categories:
+        group_products: list[dict] = []
+        # Ensure stable order by product name
+        prods = sorted(cat.products, key=lambda p: p.name.lower())
+
+        for prod in prods:
+            # unopened fully sealed packages
+            unopened_count: int = (
+                db.query(func.count(Package.id))
+                .join(Lot, Package.lot_id == Lot.id)
+                .filter(
+                    Lot.product_id == prod.id,
+                    Package.status == PackageStatus.stock,
+                    Package.reserved_by_id.is_(None),
+                    Package.units_remaining == prod.units_per_package,
+                )
+                .scalar()
+                or 0
+            )
+
+            # expiring soon flag (within 30 days)
+            expiries = (
+                db.query(Package.expiration_date)
+                .join(Lot, Package.lot_id == Lot.id)
+                .filter(
+                    Lot.product_id == prod.id,
+                    Package.expiration_date.isnot(None),
+                )
+                .all()
+            )
+            dates = [d[0] for d in expiries if d[0] is not None]
+            soon = False
+            if dates:
+                earliest = min(dates)
+                delta = earliest - date.today()
+                soon = 0 < delta.days <= 30
+
+            group_products.append(
+                {
+                    "id": prod.id,
+                    "name": prod.name,
+                    "ref": prod.ref,
+                    "reorder_threshold": prod.reorder_threshold,
+                    "unopened": unopened_count,
+                    "expiring": soon,
+                }
+            )
+
+        results.append(
+            {
+                "category_id": cat.id,
+                "category_name": cat.name,
+                "products": group_products,
+                "category_product_count": len(group_products),
+            }
+        )
+
+    return results
 
 # -------------------------------------------------
 # Helper

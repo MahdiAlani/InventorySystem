@@ -1,0 +1,16 @@
+{% set row_id = 'pkg-' ~ r.id %}
+<tr id="{{ row_id }}" class="border-t last:border-b">
+  <td class="px-3 py-2">{{ r.barcode }}</td>
+  <td class="px-3 py-2">{{ r.lot_serial }}</td>
+  <td class="px-3 py-2">{{ r.expiration }}</td>
+  <td class="px-3 py-2">{{ r.location }}</td>
+  <td class="px-3 py-2 text-right">{{ r.units_remaining }}</td>
+  <td class="px-3 py-2 text-right">
+    <form class="inline-flex items-center gap-2" hx-put="/stock/packages/{{ r.id }}" hx-target="##{{ row_id }}" hx-swap="outerHTML">
+      <input type="number" name="units_remaining" min="0" value="{{ r.units_remaining }}" class="w-20 border-gray-300 rounded-md shadow-sm" />
+      <button class="px-2 py-1 text-xs rounded-md bg-[#11485B] text-white hover:bg-[#0d3849]">Save</button>
+    </form>
+  </td>
+</tr>
+
+
