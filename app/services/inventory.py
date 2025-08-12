@@ -241,8 +241,9 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
         ) or 0
         seq = last_seq + 1
 
-        # Determine units per package (use from line if provided, else from product)
-        units_per_pkg = line.units_per_package or product.units_per_package
+        # Determine units per package if applicable.
+        # For packages-only products we treat each package as a single pick unit.
+        units_per_pkg = 1 if getattr(product, "packages_only", False) else (line.units_per_package or product.units_per_package)
         
         # Spawn new Package rows & barcodes (all share same expiry, may be None)
         for cur_seq in range(seq, seq + line.quantity):
@@ -265,7 +266,8 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
                 TransactionLine(
                     transaction=batch,
                     package=pkg,
-                    quantity_change=units_per_pkg,  # Use the actual units per package
+                    # In packages-only mode record 1 per package; else record the actual units per package
+                    quantity_change=1 if getattr(product, "packages_only", False) else units_per_pkg,
                 )
             )
         
@@ -314,6 +316,8 @@ def prepare_checkout(
         if not product:
             raise NotFoundError(f"Product {line.product_id} not found")
 
+        # In packages-only mode the requested quantity is number of packages.
+        # Otherwise it's number of units.
         qty_needed = line.quantity
 
         # Query candidate packages for this product, order FIFO + opened first.
@@ -332,8 +336,13 @@ def prepare_checkout(
             if qty_needed <= 0:
                 break
 
-            take_units = min(pkg.units_remaining, qty_needed)
-            qty_needed -= take_units
+            if getattr(product, "packages_only", False):
+                # Take whole packages only
+                take_units = pkg.units_remaining  # consume full package
+                qty_needed -= 1
+            else:
+                take_units = min(pkg.units_remaining, qty_needed)
+                qty_needed -= take_units
 
             # Mark reservation
             pkg.reserved_by_id = user.id
@@ -346,7 +355,7 @@ def prepare_checkout(
                 TransactionLine(
                     transaction=checkout_tx,
                     package=pkg,
-                    quantity_change=take_units,
+                    quantity_change=1 if getattr(product, "packages_only", False) else take_units,
                 )
             )
 
@@ -387,7 +396,12 @@ def finalize_checkout(
     # Go through the transaction lines and deduct the units from the packages
     for line in tx.transaction_lines:
         pkg = line.package
-        pkg.units_remaining -= line.quantity_change
+        if getattr(pkg.lot.product, "packages_only", False):
+            # For packages-only, the line quantity_change is recorded as 1 per package
+            # so consume the whole package
+            pkg.units_remaining = 0
+        else:
+            pkg.units_remaining -= line.quantity_change
 
         # Clear reservation
         pkg.reserved_by_id = None

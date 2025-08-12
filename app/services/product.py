@@ -48,6 +48,9 @@ def create_product(data: ProductCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Product already exists")
 
     product = Product(**data.model_dump())
+    # If packages_only, normalize units_per_package to 1 for consistency
+    if product.packages_only:
+        product.units_per_package = 1
     db.add(product)
     try:
         db.commit()
@@ -85,6 +88,10 @@ def update_product(product_id: int, data: ProductUpdate, db: Session = Depends(g
 
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(product, field, value)
+
+    # Keep units_per_package consistent for packages-only products
+    if getattr(product, "packages_only", False):
+        product.units_per_package = 1
 
     try:
         db.commit()

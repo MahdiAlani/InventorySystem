@@ -40,6 +40,10 @@
             {% endfor %}
           </select>
         </div>
+        <div class="flex items-center gap-2">
+          <input id="packages_only_{{ product.id }}" type="checkbox" name="packages_only" value="true" class="rounded border-gray-300" {% if product.packages_only %}checked{% endif %}>
+          <label for="packages_only_{{ product.id }}" class="text-sm font-medium text-gray-700">Treat as packages only (no unit counting)</label>
+        </div>
         <div>
           <label class="block text-sm font-medium text-gray-700">Storage Condition</label>
           <input type="text" name="storage_temp" value="{{ product.storage_temp }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>

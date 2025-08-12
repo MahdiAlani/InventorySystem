@@ -61,11 +61,14 @@ def checkout_preview(
     try:
         tx, picked = prepare_checkout(db, user, payload)
         packages_resp = [
-            ReservedPackage(
-                package_id=pkg.id,
-                barcode=pkg.barcode,
-                lot_id=pkg.lot_id,
-                units_to_pick=units,
+            (
+                # For packages-only products, the UI should pick 1 per package
+                ReservedPackage(
+                    package_id=pkg.id,
+                    barcode=pkg.barcode,
+                    lot_id=pkg.lot_id,
+                    units_to_pick=(1 if getattr(pkg.lot.product, "packages_only", False) else units),
+                )
             )
             for pkg, units in picked
         ]

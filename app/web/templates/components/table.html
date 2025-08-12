@@ -73,15 +73,6 @@
               <div class="text-sm">
                 <div class="flex items-center justify-between mb-2">
                   <div class="font-semibold">Transaction details</div>
-                  {% if is_admin %}
-                  <div class="flex items-center gap-2">
-                    <button
-                      class="inline-flex items-center h-7 px-2 whitespace-nowrap leading-none bg-orange-600 text-white rounded-md hover:bg-orange-700 text-xs"
-                      hx-delete="/admin/transactions/{{ t.id }}" hx-target="#toast-container" hx-swap="beforeend"
-                      hx-confirm="This will revert all effects and remove transaction #{{ t.id }}. Continue?"
-                    >Revert</button>
-                  </div>
-                  {% endif %}
                 </div>
               {% if t.note %}
               <div class="mb-4 p-3 bg-gray-100 rounded-md">

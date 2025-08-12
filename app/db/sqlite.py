@@ -58,6 +58,8 @@ def init_db() -> None:
         _ensure_column(conn, "lots", "notified", "BOOLEAN NOT NULL DEFAULT 0")
         # products.email_list TEXT NULL
         _ensure_column(conn, "products", "email_list", "TEXT")
+        # products.packages_only BOOLEAN NOT NULL DEFAULT 0
+        _ensure_column(conn, "products", "packages_only", "BOOLEAN NOT NULL DEFAULT 0")
 
 
 def get_db() -> Generator[Session, Any, Any]:

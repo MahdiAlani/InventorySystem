@@ -99,8 +99,14 @@ def index(
         if not lines:
             continue  # should not happen, but guard anyway
 
-        # Aggregate quantity as number of *packages* involved, not unit count
-        total_packages = len(lines)
+        # Aggregate quantity: packages-only count packages, otherwise sum units
+        total_quantity = 0
+        for l in lines:
+            p = l.package.lot.product
+            if getattr(p, "packages_only", False):
+                total_quantity += 1
+            else:
+                total_quantity += abs(l.quantity_change)
 
         # Derive representative product / lot (or mark as multiple)
         first_line = lines[0]
@@ -122,8 +128,8 @@ def index(
                     "product_name": p.name,
                     "lot_code": l.package.lot.serial,
                     "package_barcode": l.package.barcode,
-                    "units": abs(l.quantity_change),
-                    "uom": p.uom.label,
+                    "units": 1 if getattr(p, "packages_only", False) else abs(l.quantity_change),
+                    "uom": ("pkg" if getattr(p, "packages_only", False) else p.uom.label),
                 }
             )
         
@@ -142,7 +148,7 @@ def index(
                     "first_name": getattr(tx.user, "first_name", ""),
                     "last_name": getattr(tx.user, "last_name", ""),
                 },
-                "quantity": total_packages,
+                "quantity": total_quantity,
                 "unit_of_measure": {"symbol": ""},
                 "lines": line_summaries,
                 "note": tx.note,
@@ -288,7 +294,7 @@ def product_lot_rows(
                 "serial": lot.serial,
                 "expiry": earliest_exp.isoformat() if earliest_exp else "",
                 "packages": pkg_count,
-                "units_per_package": product.units_per_package,
+                "units_per_package": ("pkg" if getattr(product, "packages_only", False) else product.units_per_package),
                 "location": lot.storage_location.name,
                 "lot_id": lot.id,
                 "expiring": expiring,

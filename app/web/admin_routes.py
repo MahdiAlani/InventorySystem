@@ -935,6 +935,7 @@ def product_create(
     storage_temp: str = Form(...),
     description: str | None = Form(None),
     price: float = Form(0),
+    packages_only: str | None = Form(None),
 ):
     """Create a new product."""
     try:
@@ -949,6 +950,7 @@ def product_create(
             storage_temp=storage_temp,
             description=description,
             price=price,
+            packages_only=bool(packages_only),
         )
         create_product_service(payload, db)
         return toast_response("Product created successfully!", redirect="/admin#products")
@@ -999,6 +1001,7 @@ def product_update(
     storage_temp: str = Form(...),
     description: str | None = Form(None),
     price: float = Form(0.0),
+    packages_only: str | None = Form(None),
 ):
     """Update product."""
     try:
@@ -1011,7 +1014,8 @@ def product_update(
             product.uom_id != uom_id or
             product.storage_temp != storage_temp or
             (product.description or "") != (description or "") or
-            (product.price or 0.0) != (float(price) if price is not None else 0.0)
+            (product.price or 0.0) != (float(price) if price is not None else 0.0) or
+            (product.packages_only or False) != bool(packages_only)
         )
 
         if not changed:
@@ -1025,6 +1029,7 @@ def product_update(
             storage_temp=storage_temp,
             description=description,
             price=float(price) if price is not None else None,
+            packages_only=bool(packages_only),
         )
         update_product_service(product_id, update_data, db)
         return toast_response("Product updated successfully!", redirect="/admin#products")
