@@ -17,6 +17,12 @@
 {% endmacro %}
 
 <div class="relative overflow-x-auto shadow-md sm:rounded-lg">
+  <div class="flex items-center justify-between mb-2">
+    <div></div>
+    {% if is_admin %}
+    <a href="/admin/export/transactions.csv" class="inline-flex items-center h-9 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-xs">Export CSV</a>
+    {% endif %}
+  </div>
   <table class="w-full text-sm text-left text-gray-500">
     <thead class="text-xs text-gray-700 uppercase bg-gray-50">
       <tr>
@@ -47,18 +53,36 @@
             {% endif %}
           </td>
           <td class="px-6 py-4 text-right">
-            <button data-transaction-id="{{ t.id }}" class="toggle-details text-gray-600 hover:text-gray-900">
+            <button data-transaction-id="{{ t.id }}" class="toggle-details text-gray-600 hover:text-gray-900 mr-2">
               <svg id="icon-{{ t.id }}" class="w-4 h-4 transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
                 <path d="M5 8l5 5 5-5H5z"/>
               </svg>
             </button>
+            {% if is_admin %}
+            <button
+              type="button"
+              class="tx-edit-btn inline-flex items-center h-7 px-2 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] text-xs"
+              data-tx-id="{{ t.id }}"
+            >Edit</button>
+            {% endif %}
           </td>
         </tr>
         {# details row #}
         <tr id="details-{{ t.id }}" class="hidden">
           <td colspan="7" class="px-6 py-4 bg-gray-50">
-            <div class="text-sm">
-              <div class="font-semibold mb-2">Transaction details</div>
+              <div class="text-sm">
+                <div class="flex items-center justify-between mb-2">
+                  <div class="font-semibold">Transaction details</div>
+                  {% if is_admin %}
+                  <div class="flex items-center gap-2">
+                    <button
+                      class="inline-flex items-center h-7 px-2 whitespace-nowrap leading-none bg-orange-600 text-white rounded-md hover:bg-orange-700 text-xs"
+                      hx-delete="/admin/transactions/{{ t.id }}" hx-target="#toast-container" hx-swap="beforeend"
+                      hx-confirm="This will revert all effects and remove transaction #{{ t.id }}. Continue?"
+                    >Revert</button>
+                  </div>
+                  {% endif %}
+                </div>
               {% if t.note %}
               <div class="mb-4 p-3 bg-gray-100 rounded-md">
                 <div class="text-xs tracking-wide text-gray-500 mb-1">Description:</div>

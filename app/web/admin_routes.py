@@ -91,8 +91,6 @@ def admin_page(
     categories = list_categories_service(db)
     locations = list_locations_service(db=db)
     uoms = list_uoms_service(db=db)
-    # Transactions for the admin tab (newest first)
-    transactions = list_transactions_service(db=db)
     # Packages for admin tab
     packages = list_packages_service(db=db)
     # Simple user lookup to display names next to user_id
@@ -109,7 +107,6 @@ def admin_page(
         "locations": locations,
         "uoms": uoms,
         "packages": packages,
-        "transactions": list(reversed(transactions)),
         "user_lookup": user_lookup,
         "user_roles": [role.value for role in UserRole],
     })
@@ -478,6 +475,22 @@ def transaction_update(
 ):
     """Update a transaction."""
     try:
+        # Load current to compare
+        tx = get_transaction_service(transaction_id, db)
+        changed = False
+        if tx.user_id != user_id:
+            changed = True
+        if tx.type != TxType(type):
+            changed = True
+        if tx.status != TransactionStatus(status):
+            changed = True
+        if (tx.note or "") != (note or ""):
+            changed = True
+
+        if not changed:
+            # No-op: silently succeed and close any panel via toast redirect
+            return toast_response("No changes", redirect="/admin#transactions")
+
         update_data = TransactionUpdate(
             user_id=user_id,
             type=TxType(type),
@@ -501,7 +514,7 @@ def transaction_revert(
     """Revert a transaction and remove it completely."""
     try:
         revert_transaction_service(transaction_id, db)
-        return toast_response("Transaction reverted successfully!", redirect="/admin#transactions")
+        return toast_response("Transaction reverted successfully!")
     except Exception as e:
         return toast_response(f"Error reverting transaction: {str(e)}", success=False, status_code=400)
 
@@ -682,6 +695,9 @@ def category_update(
     try:
         # Parse email list (comma-separated)
         emails = [email.strip() for email in email_list.split(",") if email.strip()]
+        current = get_category_by_id_service(category_id, db)
+        if current and current.name == name and (current.email_list or []) == emails:
+            return toast_response("No changes", redirect="/admin#categories")
         update_data = CategoryUpdate(name=name, email_list=emails)
         update_category_service(category_id, update_data, db)
         return toast_response("Category updated successfully!", redirect="/admin#categories")
@@ -770,10 +786,11 @@ def location_update(
 ):
     """Update storage location."""
     try:
-        update_data = StorageLocationUpdate(
-            name=name,
-            description=description if description else None
-        )
+        current = get_location_by_id_service(location_id, db)
+        desc_val = description if description else None
+        if current and current.name == name and (current.description or None) == desc_val:
+            return toast_response("No changes", redirect="/admin#locations")
+        update_data = StorageLocationUpdate(name=name, description=desc_val)
         update_location_service(location_id, update_data, db)
         return toast_response("Storage location updated successfully!", redirect="/admin#locations")
     except Exception as e:
@@ -856,6 +873,9 @@ def uom_update(
 ):
     """Update unit of measure."""
     try:
+        current = get_uom_by_id_service(uom_id, db)
+        if current and current.label == label:
+            return toast_response("No changes", redirect="/admin#uoms")
         update_data = UnitOfMeasureUpdate(label=label)
         update_uom_service(uom_id, update_data, db)
         return toast_response("Unit of measure updated successfully!", redirect="/admin#uoms")
@@ -982,6 +1002,21 @@ def product_update(
 ):
     """Update product."""
     try:
+        # Load current to detect no-op
+        product = get_product_service(product_id, db)
+        changed = (
+            product.name != name or
+            product.category_id != category_id or
+            product.reorder_threshold != reorder_threshold or
+            product.uom_id != uom_id or
+            product.storage_temp != storage_temp or
+            (product.description or "") != (description or "") or
+            (product.price or 0.0) != (float(price) if price is not None else 0.0)
+        )
+
+        if not changed:
+            return toast_response("No changes", redirect="/admin#products")
+
         update_data = ProductUpdate(
             name=name,
             category_id=category_id,

@@ -17,6 +17,8 @@ from app.models.product import Product
 from app.models.enums import PackageStatus
 from app.models.storage_location import StorageLocation
 from app.services.product import get_product
+from app.services.transactions import get_transaction as get_transaction_service
+from app.services.users import list_users as list_users_service
 from app.services.inventory import list_user_pending_checkouts, list_product_stock, list_stock_by_category
 from sqlalchemy import or_
 from app.web.utils import templates, get_base_template_context
@@ -203,6 +205,29 @@ def index(
             pending_tx=banners
         ),
     )
+
+
+@router.get("/transactions/{transaction_id}/edit-panel", response_class=HTMLResponse)
+def transaction_edit_panel(
+    request: Request,
+    transaction_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Admin-only inline edit panel for a transaction on the dashboard."""
+    tx = get_transaction_service(transaction_id, db)
+    users = list_users_service(db)
+    from app.models.enums import TxType, TransactionStatus
+
+    ctx = get_base_template_context(user, request=request)
+    ctx.update({
+        "transaction": tx,
+        "users": users,
+        "tx_types": [t.value for t in TxType],
+        "tx_statuses": [s.value for s in TransactionStatus],
+    })
+    return templates.TemplateResponse("components/transaction_edit_panel.html", ctx)
 
 
 @router.get("/stock", response_class=HTMLResponse)

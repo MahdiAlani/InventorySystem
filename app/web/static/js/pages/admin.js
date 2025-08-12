@@ -128,21 +128,6 @@ document.addEventListener('DOMContentLoaded', () => {
     },
   });
 
-  // Transactions
-  setupFilter({
-    container: document.getElementById('transactions-table'),
-    searchInput: document.querySelector('[data-search-scope="transactions"] input[data-search-input]'),
-    rowSelector: 'tbody tr[id^="transaction-"]',
-    predicate: (tr, q) => {
-      const id = tr.children[0]?.textContent.toLowerCase() || '';
-      const type = tr.children[1]?.textContent.toLowerCase() || '';
-      const user = tr.children[2]?.textContent.toLowerCase() || '';
-      const date = tr.children[3]?.textContent.toLowerCase() || '';
-      const status = tr.children[4]?.textContent.toLowerCase() || '';
-      if (!q) return true;
-      return id.includes(q) || type.includes(q) || user.includes(q) || date.includes(q) || status.includes(q);
-    },
-  });
 
   // Packages
   setupFilter({

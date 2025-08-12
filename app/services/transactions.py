@@ -102,6 +102,7 @@ def revert_transaction(transaction_id: int, db: Session = Depends(get_db)):
     if tx.type == TxType.check_in:
         # Ensure packages referenced by this tx have no other lines
         affected_lot_ids: set[int] = set()
+        packages_to_delete: list[Package] = []
         for line in tx.transaction_lines:
             pkg: Package = line.package
             other_lines = [l for l in pkg.transaction_lines if l.transaction_id != tx.id]
@@ -110,18 +111,26 @@ def revert_transaction(transaction_id: int, db: Session = Depends(get_db)):
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Cannot revert: package {pkg.barcode} has subsequent activity",
                 )
-        # Safe to delete packages
-        for line in list(tx.transaction_lines):
-            pkg = line.package
+            packages_to_delete.append(pkg)
             affected_lot_ids.add(pkg.lot_id)
-            db.delete(pkg)
+
+        # Important: delete the transaction FIRST so its lines are removed
+        # (avoids SQLAlchemy trying to NULL-out transaction_lines.package_id
+        # when we delete packages). The Transaction → TransactionLine
+        # relationship has delete-orphan cascade.
+        db.delete(tx)
         db.flush()
-        # Optionally delete empty lots
+
+        # Now it's safe to delete the packages that were created by this tx
+        for pkg in packages_to_delete:
+            db.delete(pkg)
+
+        # Optionally delete now-empty lots
         for lot_id in affected_lot_ids:
             lot = db.get(Lot, lot_id)
             if lot and not lot.packages:
                 db.delete(lot)
-        db.delete(tx)
+
         db.commit()
         return {"ok": True, "reverted": True}
 

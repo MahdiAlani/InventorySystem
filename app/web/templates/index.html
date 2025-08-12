@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
 
-{% from "components/table.html" import table %}
+{% from "components/table.html" import table with context %}
 
 {% block page_scripts %}
   <script type="module" src="{{ url_for('static', path='js/components/table.js') }}" defer></script>

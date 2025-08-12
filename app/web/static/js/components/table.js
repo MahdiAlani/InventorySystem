@@ -18,10 +18,34 @@ if (document.readyState === 'loading') {
 
 function setupToggle() {
   document.addEventListener('click', (e) => {
+    // Toggle details
     const btn = e.target.closest('.toggle-details');
     if (!btn) return;
     toggleDetails(btn.dataset.transactionId);
   });
+
+  // Prevent no-op submits on transaction edit form
+  window.__preventNoopTxSubmit = function (evt) {
+    const form = evt.target;
+    try {
+      const init = JSON.parse(form.getAttribute('data-initial') || '{}');
+      const userId = parseInt(form.querySelector('select[name="user_id"]').value, 10);
+      const type = form.querySelector('select[name="type"]').value;
+      const status = form.querySelector('select[name="status"]').value;
+      const note = (form.querySelector('textarea[name="note"]').value || '').trim();
+      const changed = (init.user_id !== userId) || (init.type !== type) || (init.status !== status) || ((init.note || '') !== note);
+      if (!changed) {
+        // Close panel row without request
+        const tr = form.closest('tr');
+        if (tr && tr.id.startsWith('tx-edit-')) tr.remove();
+        evt.preventDefault();
+        return false;
+      }
+    } catch (e) {
+      // If anything odd happens, allow submit
+    }
+    return true;
+  };
 
   // Lines pagination within expanded panel
   document.addEventListener('click', (e) => {
@@ -65,5 +89,40 @@ function setupToggle() {
     const nextBtn = nav.querySelector('.line-page-next');
     if (prevBtn) prevBtn.disabled = offset === 0;
     if (nextBtn) nextBtn.disabled = offset + limit >= total;
+  });
+
+  // Single edit panel injection (prevent duplicates) – centralised handler
+  document.addEventListener('click', async (e) => {
+    const editBtn = e.target.closest('.tx-edit-btn');
+    if (!editBtn) return;
+    e.preventDefault();
+    const row = editBtn.closest('tr');
+    if (!row) return;
+    const txId = editBtn.dataset.txId;
+    const existing = row.nextElementSibling;
+
+    // If the same panel is already open, close it
+    if (existing && existing.id === `tx-edit-${txId}`) {
+      existing.remove();
+      return;
+    }
+
+    // Remove any other open edit panels in table
+    row.parentElement.querySelectorAll('tr[id^="tx-edit-"]').forEach(n => n.remove());
+
+    // Fetch panel HTML and insert after the row
+    try {
+      const res = await fetch(`/transactions/${txId}/edit-panel`, { headers: { 'HX-Request': 'true' } });
+      if (!res.ok) throw new Error('Failed to load editor');
+      const html = await res.text();
+      const temp = document.createElement('tbody');
+      temp.innerHTML = html.trim();
+      const panel = temp.firstElementChild;
+      if (panel) {
+        row.insertAdjacentElement('afterend', panel);
+      }
+    } catch (err) {
+      console.error(err);
+    }
   });
 } 
