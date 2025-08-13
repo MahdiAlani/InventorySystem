@@ -46,7 +46,9 @@
           <td class="px-6 py-4">{{ t.quantity }} {{ t.unit_of_measure.symbol }}</td>
           <td class="px-6 py-4">{{ t.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
           <td class="px-6 py-4">
-            {% if t.type == 'check_in' %}
+            {% if t.status and t.status == 'reverted' %}
+              <span class="bg-gray-200 text-gray-700 text-xs font-medium px-2.5 py-0.5 rounded">Reverted</span>
+            {% elif t.type == 'check_in' %}
               <span class="bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">Check In</span>
             {% else %}
               <span class="bg-red-100 text-red-800 text-xs font-medium px-2.5 py-0.5 rounded">Check Out</span>
@@ -59,11 +61,18 @@
               </svg>
             </button>
             {% if is_admin %}
+            {% if t.status and t.status == 'reverted' %}
+            <span
+              class="inline-flex items-center h-7 px-2 whitespace-nowrap leading-none bg-gray-200 text-gray-500 rounded-md text-xs cursor-not-allowed"
+              title="Reverted transactions cannot be edited"
+            >Edit</span>
+            {% else %}
             <button
               type="button"
               class="tx-edit-btn inline-flex items-center h-7 px-2 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] text-xs"
               data-tx-id="{{ t.id }}"
             >Edit</button>
+            {% endif %}
             {% endif %}
           </td>
         </tr>

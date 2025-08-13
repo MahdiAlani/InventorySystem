@@ -96,28 +96,25 @@ def index(
     rows: list[dict] = []
     for tx in txs:
         lines = tx.transaction_lines
-        if not lines:
-            continue  # should not happen, but guard anyway
 
-        # Aggregate quantity: packages-only count packages, otherwise sum units
-        total_quantity = 0
-        for l in lines:
-            p = l.package.lot.product
-            if getattr(p, "packages_only", False):
-                total_quantity += 1
-            else:
-                total_quantity += abs(l.quantity_change)
+        # For dashboard display, quantity should show the number of packages involved
+        package_count = len(lines)
 
         # Derive representative product / lot (or mark as multiple)
-        first_line = lines[0]
-        first_product = first_line.package.lot.product
-        first_lot = first_line.package.lot
+        if lines:
+            first_line = lines[0]
+            first_product = first_line.package.lot.product
+            first_lot = first_line.package.lot
 
-        multi_products = any(l.package.lot.product.id != first_product.id for l in lines)
-        multi_lots = any(l.package.lot.id != first_lot.id for l in lines)
+            multi_products = any(l.package.lot.product.id != first_product.id for l in lines)
+            multi_lots = any(l.package.lot.id != first_lot.id for l in lines)
 
-        product_name = "Multiple" if multi_products else first_product.name
-        lot_code = "Multiple" if multi_lots else first_lot.serial
+            product_name = "Multiple" if multi_products else first_product.name
+            lot_code = "Multiple" if multi_lots else first_lot.serial
+        else:
+            # Reverted transactions have no lines; keep them visible with placeholders
+            product_name = "-"
+            lot_code = "-"
 
         # Build line summaries for UI expansion
         line_summaries: list[dict] = []
@@ -148,10 +145,11 @@ def index(
                     "first_name": getattr(tx.user, "first_name", ""),
                     "last_name": getattr(tx.user, "last_name", ""),
                 },
-                "quantity": total_quantity,
-                "unit_of_measure": {"symbol": ""},
+                "quantity": package_count,
+                "unit_of_measure": {"symbol": "pkg"},
                 "lines": line_summaries,
                 "note": tx.note,
+                "status": tx.status.value,
             }
         )
 

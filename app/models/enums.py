@@ -15,6 +15,7 @@ class TransactionStatus(str, Enum):
     completed = "completed"
     cancelled = "cancelled"
     timeout   = "timeout"
+    reverted  = "reverted"
 
 class PackageStatus(str, Enum):
     stock   = "stock"

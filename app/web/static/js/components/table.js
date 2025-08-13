@@ -110,17 +110,9 @@ function setupToggle() {
     // Remove any other open edit panels in table
     row.parentElement.querySelectorAll('tr[id^="tx-edit-"]').forEach(n => n.remove());
 
-    // Fetch panel HTML and insert after the row
+    // Load via HTMX so hx-* attributes in the panel are processed automatically
     try {
-      const res = await fetch(`/transactions/${txId}/edit-panel`, { headers: { 'HX-Request': 'true' } });
-      if (!res.ok) throw new Error('Failed to load editor');
-      const html = await res.text();
-      const temp = document.createElement('tbody');
-      temp.innerHTML = html.trim();
-      const panel = temp.firstElementChild;
-      if (panel) {
-        row.insertAdjacentElement('afterend', panel);
-      }
+      htmx.ajax('GET', `/transactions/${txId}/edit-panel`, { target: row, swap: 'afterend' });
     } catch (err) {
       console.error(err);
     }
