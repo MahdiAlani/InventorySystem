@@ -11,13 +11,17 @@ export function setupFilter({ container, searchInput, select = null, rowSelector
     rows().forEach(tr => {
       const visible = predicate(tr, q, val);
       tr.style.display = visible ? '' : 'none';
+      // Mark filter visibility state for pagination to read independently of style
+      tr.dataset.filterHidden = visible ? 'false' : 'true';
       // hide expanded panel if any
-      const id = tr.id.split('-')[1];
       const next = tr.nextElementSibling;
-      if (next && next.id === `panel-${id}`) {
+      if (next && next.id && next.id.startsWith('panel-')) {
         next.style.display = visible ? '' : 'none';
       }
     });
+    // Notify pagination to re-apply after filtering
+    const evt = new CustomEvent('table:filter-applied', { bubbles: true });
+    container.dispatchEvent(evt);
   };
 
   searchInput.addEventListener('input', apply);

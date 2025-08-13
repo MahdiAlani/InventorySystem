@@ -1,8 +1,8 @@
 from sqlalchemy import String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from app.models.base import Base, PKMixin
+from app.models.base import Base, PKMixin, TimestampMixin
 
-class StorageLocation(Base, PKMixin):
+class StorageLocation(Base, PKMixin, TimestampMixin):
     __tablename__ = "storage_locations"
 
     name: Mapped[str]   = mapped_column(String(100), nullable=False)

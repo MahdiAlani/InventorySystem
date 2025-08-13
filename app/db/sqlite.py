@@ -60,6 +60,15 @@ def init_db() -> None:
         _ensure_column(conn, "products", "email_list", "TEXT")
         # products.packages_only BOOLEAN NOT NULL DEFAULT 0
         _ensure_column(conn, "products", "packages_only", "BOOLEAN NOT NULL DEFAULT 0")
+        # categories timestamps
+        _ensure_column(conn, "categories", "created_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
+        _ensure_column(conn, "categories", "updated_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
+        # storage_locations timestamps
+        _ensure_column(conn, "storage_locations", "created_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
+        _ensure_column(conn, "storage_locations", "updated_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
+        # unit_of_measures timestamps
+        _ensure_column(conn, "unit_of_measures", "created_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
+        _ensure_column(conn, "unit_of_measures", "updated_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
 
 
 def get_db() -> Generator[Session, Any, Any]:

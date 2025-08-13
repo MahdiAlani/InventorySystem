@@ -5,6 +5,8 @@
       hx-put="/admin/locations/{{ location.id }}"
       hx-target="#toast-container" hx-swap="beforeend"
       class="space-y-4"
+      onsubmit="return window.__preventNoopPanelSubmit && window.__preventNoopPanelSubmit(event);"
+      data-initial='{{ {"name": location.name, "description": location.description or "" }|tojson }}'
     >
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>

@@ -414,7 +414,13 @@ def update_stock_package_row(
         "units_remaining": pkg.units_remaining,
     }
 
-    return templates.TemplateResponse(
+    # Return the swapped row and also trigger a toast with redirect to refresh the page
+    resp = templates.TemplateResponse(
         "components/stock_package_row.html",
         {"request": request, "r": row, "is_admin": True},
     )
+    import json
+    resp.headers["HX-Trigger"] = json.dumps({
+        "toast": {"message": "Package updated", "success": True, "redirect": "/stock"}
+    })
+    return resp

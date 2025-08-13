@@ -14,9 +14,16 @@ templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
 def get_base_template_context(user: User, **kwargs) -> dict:
     """Get base template context with common variables."""
+    # Derive a friendly display name for the current user
+    first = getattr(user, "first_name", "") or ""
+    last = getattr(user, "last_name", "") or ""
+    full_name = f"{first} {last}".strip()
+
     context = {
         "is_admin": user.role.value == "admin",
         "is_authenticated": True,
+        "current_user": user,
+        "user_display_name": full_name if full_name else getattr(user, "email", ""),
         **kwargs
     }
     return context

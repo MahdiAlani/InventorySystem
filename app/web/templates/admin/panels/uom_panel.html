@@ -5,6 +5,8 @@
       hx-put="/admin/uoms/{{ uom.id }}"
       hx-target="#toast-container" hx-swap="beforeend"
       class="space-y-4"
+      onsubmit="return window.__preventNoopPanelSubmit && window.__preventNoopPanelSubmit(event);"
+      data-initial='{{ {"label": uom.label }|tojson }}'
     >
       <div>
         <label class="block text-sm font-medium text-gray-700">Label</label>

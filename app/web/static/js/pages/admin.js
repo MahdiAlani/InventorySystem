@@ -1,4 +1,42 @@
 import { setupFilter } from '../components/filter.js';
+// Prevent submitting admin inline edit panels when nothing changed
+window.__preventNoopPanelSubmit = function (evt) {
+  const form = evt.target;
+  try {
+    const init = JSON.parse(form.getAttribute('data-initial') || '{}');
+    const getValue = (name) => {
+      const el = form.querySelector(`[name="${name}"]`);
+      if (!el) return undefined;
+      if (el.type === 'checkbox') return el.checked;
+      return (el.value || '').trim();
+    };
+    let changed = false;
+    for (const key of Object.keys(init)) {
+      const initialVal = init[key];
+      const currentVal = getValue(key);
+      // Coerce numeric strings to numbers for fair comparison
+      const normalize = (v) => {
+        if (typeof v === 'boolean') return v;
+        if (v === null || v === undefined) return '';
+        const n = Number(v);
+        return Number.isFinite(n) && String(v).trim() !== '' ? n : String(v).trim();
+      };
+      if (normalize(initialVal) !== normalize(currentVal)) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) {
+      const tr = form.closest('tr');
+      if (tr && tr.id && tr.id.startsWith('panel-')) tr.remove();
+      evt.preventDefault();
+      return false;
+    }
+  } catch (e) {
+    // If parsing fails, allow submit
+  }
+  return true;
+};
 // Admin page tabs and inline panel handling
 
 function updateActiveTab(targetTab) {
@@ -28,14 +66,15 @@ function updateActiveTab(targetTab) {
 
 document.addEventListener('DOMContentLoaded', () => {
   const tabs = document.querySelectorAll('[data-tab]');
-
-  tabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-      const targetTab = tab.getAttribute('data-tab');
-      updateActiveTab(targetTab);
-      history.replaceState(null, '', `#${targetTab}`);
+  if (tabs && tabs.length > 0) {
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const targetTab = tab.getAttribute('data-tab');
+        updateActiveTab(targetTab);
+        history.replaceState(null, '', `#${targetTab}`);
+      });
     });
-  });
+  }
 
   // Initialize by URL hash or default to first tab
   const initial = location.hash ? location.hash.substring(1) : (tabs[0]?.getAttribute('data-tab'));
@@ -62,7 +101,14 @@ document.addEventListener('DOMContentLoaded', () => {
       category: 'categories',
     };
     const plural = pluralMap[type] || `${type}s`;
-    htmx.ajax('GET', `/admin/${plural}/${id}/panel`, { target: row, swap: 'afterend' });
+    htmx.ajax('GET', `/admin/${plural}/${id}/panel`, { target: row, swap: 'afterend' })
+      .then(() => {
+        // Try initialize Tagify for any inputs within the inserted panel row
+        try {
+          const inserted = row.nextElementSibling;
+          if (inserted) window.initTagifyEmailInputs && window.initTagifyEmailInputs(inserted);
+        } catch (_) {}
+      });
   });
 
   // Per-tab filters

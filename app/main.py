@@ -71,6 +71,10 @@ def _is_hx(request: Request) -> bool:
 
 @app.exception_handler(HTTPException)
 async def http_exc_to_toast(request: Request, exc: HTTPException):
+    # Redirect non-admins attempting admin-only actions to home
+    if exc.status_code == 403:
+        # For HTMX partials, we still want to bounce the browser
+        return RedirectResponse(url="/", status_code=303)
     if _is_hx(request):
         # Convert to toast for partial requests
         return toast_response(exc.detail or "Error", success=False, status_code=exc.status_code)

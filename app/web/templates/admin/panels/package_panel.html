@@ -5,55 +5,42 @@
       hx-put="/admin/packages/{{ pkg.id }}"
       hx-target="#toast-container" hx-swap="beforeend"
       class="space-y-4"
+      onsubmit="return window.__preventNoopPanelSubmit && window.__preventNoopPanelSubmit(event);"
+      data-initial='{{ {
+        "units_remaining": pkg.units_remaining,
+        "storage_location_id": pkg.storage_location_id,
+        "expiration_date": (pkg.expiration_date.isoformat() if pkg.expiration_date else ""),
+        "temp_on_arrival": (pkg.temp_on_arrival or "")
+      }|tojson }}'
     >
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div>
-          <label class="block text-sm font-medium text-gray-700">Barcode</label>
-          <input type="text" name="barcode" value="{{ pkg.barcode }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-700">Sequence</label>
-          <input type="number" name="seq" value="{{ pkg.seq }}" min="0" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>
-        </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div>
           <label class="block text-sm font-medium text-gray-700">Units Remaining</label>
-          <input type="number" name="units_remaining" value="{{ pkg.units_remaining }}" min="0" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" required>
+          <input type="number" name="units_remaining" value="{{ pkg.units_remaining }}" min="0" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2" required>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700">Lot</label>
-          <select name="lot_id" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
-            {% for l in lots %}
-            <option value="{{ l.id }}" {% if l.id == pkg.lot_id %}selected{% endif %}>{{ l.serial }}</option>
-            {% endfor %}
-          </select>
+          <input type="text" name="lot_serial" value="{{ pkg.lot.serial }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" disabled>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700">Location</label>
-          <select name="storage_location_id" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
+          <select name="storage_location_id" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2">
             {% for loc in locations %}
             <option value="{{ loc.id }}" {% if loc.id == pkg.storage_location_id %}selected{% endif %}>{{ loc.name }}</option>
             {% endfor %}
           </select>
         </div>
         <div>
-          <label class="block text-sm font-medium text-gray-700">Status</label>
-          <select name="status" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
-            {% for s in package_statuses %}
-            <option value="{{ s }}" {% if s == pkg.status.value %}selected{% endif %}>{{ s.title() }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div>
           <label class="block text-sm font-medium text-gray-700">Expiration Date</label>
-          <input type="date" name="expiration_date" value="{{ pkg.expiration_date }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
+          <input type="date" name="expiration_date" value="{{ pkg.expiration_date.isoformat() if pkg.expiration_date else '' }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2">
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700">Temp on Arrival</label>
-          <input type="text" name="temp_on_arrival" value="{{ pkg.temp_on_arrival or '' }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
+          <input type="text" name="temp_on_arrival" value="{{ pkg.temp_on_arrival or '' }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2">
         </div>
       </div>
 
-      <div class="flex justify-between">
+      <div class="flex items-center justify-between pt-2">
         <button type="button" 
                 hx-delete="/admin/packages/{{ pkg.id }}"
                 hx-confirm="Are you sure you want to delete package {{ pkg.barcode }}? This action cannot be undone."

@@ -35,6 +35,8 @@
         el.classList.add('tagify-initialised');
       });
     }
+    // Expose on window for inline hx-on handlers & other scripts
+    window.initTagifyEmailInputs = initTagifyEmailInputs;
     
     // Function to clean up Tagify instances
     function cleanupTagifyInputs(root = document) {
@@ -46,12 +48,16 @@
         el.classList.remove('tagify-initialised');
       });
     }
+    window.cleanupTagifyInputs = cleanupTagifyInputs;
 
     document.addEventListener('DOMContentLoaded', () => initTagifyEmailInputs());
-    document.body.addEventListener('htmx:afterSwap', evt => {
-      if (evt.detail.target) {
-        initTagifyEmailInputs(evt.detail.target);
-      }
+    // Re-initialise Tagify after any HTMX content swap/settle.
+    // Use document root to catch content inserted adjacent to the target (e.g., swap: afterend)
+    document.body.addEventListener('htmx:afterSwap', () => {
+      try { initTagifyEmailInputs(); } catch (_) {}
+    });
+    document.body.addEventListener('htmx:afterSettle', () => {
+      try { initTagifyEmailInputs(); } catch (_) {}
     });
   </script>
 </head>
@@ -60,21 +66,26 @@
   {% if not request.headers.get('HX-Request') %}
   <header class="bg-[#11485B] text-white">
     <div class="mx-auto max-w-7xl flex items-center justify-between h-14 px-6">
-      <a href="/" class="flex items-center gap-2 hover:opacity-90">
-        <img src="{{ url_for('static', path='favicon/favicon.ico') }}" alt="logo" class="h-8" />
-        <span class="text-lg font-semibold">Lab Inventory</span>
-      </a>
+      <div class="flex items-center gap-6">
+        <a href="/" class="flex items-center gap-2 hover:opacity-90">
+          <img src="{{ url_for('static', path='favicon/favicon.ico') }}" alt="logo" class="h-8" />
+          <span class="text-lg font-semibold">Lab Inventory</span>
+        </a>
 
-      <div>
-        {# Default navbar actions #}
         {% if is_authenticated %}
         <nav class="flex items-center gap-4">
           <a href="/stock" class="px-4 py-2 rounded-md hover:bg-white/10">Stock</a>
           {% if is_admin %}
           <a href="/admin" class="px-4 py-2 rounded-md hover:bg-white/10">Admin</a>
           {% endif %}
-          <a href="/logout" class="px-4 py-2 rounded-md bg-[#9EC882] hover:bg-[#8bb472] font-medium">Sign out</a>
         </nav>
+        {% endif %}
+      </div>
+
+      <div class="flex items-center gap-4">
+        {% if is_authenticated %}
+        <span class="px-3 py-2 rounded-md bg-white/10">{{ user_display_name }}</span>
+        <a href="/logout" class="px-4 py-2 rounded-md bg-[#9EC882] hover:bg-[#8bb472] font-medium">Sign out</a>
         {% endif %}
 
         {# Allow child templates to provide additional/alternative actions if desired #}

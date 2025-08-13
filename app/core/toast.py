@@ -23,6 +23,13 @@ def toast_response(message: str, *, success: bool = True, redirect: Optional[str
         payload["toast"]["redirect"] = redirect
     return Response(content="", status_code=status_code, headers={"HX-Trigger": json.dumps(payload)})
 
+def toast_redirect(message: str, redirect: str, *, success: bool = True, status_code: int = 200) -> Response:
+    """Shortcut for a toast that always redirects the whole page after showing.
+
+    This is useful after successful saves so the page reflects the latest data.
+    """
+    return toast_response(message, success=success, redirect=redirect, status_code=status_code)
+
 
 def create_toast(message: str, toast_type: str = "success", *, redirect: Optional[str] = None, status_code: int = 200) -> Response:
     """Convenience wrapper around ``toast_response`` for backwards compatibility.

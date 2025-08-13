@@ -179,7 +179,17 @@ def export_products_csv(db: Session = Depends(get_db), user: User = Depends(get_
 def export_categories_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
     categories = list_categories_service(db)
     headers = ["id", "name", "email_list", "created_at", "updated_at"]
-    rows = [[str(c.id), c.name, ", ".join(c.email_list or []), c.created_at.isoformat(), c.updated_at.isoformat()] for c in categories]
+    rows: list[list[str]] = []
+    for c in categories:
+        created = getattr(c, "created_at", None)
+        updated = getattr(c, "updated_at", None)
+        rows.append([
+            str(c.id),
+            c.name,
+            ", ".join(c.email_list or []),
+            created.isoformat() if created else "",
+            updated.isoformat() if updated else "",
+        ])
     return _csv_response("categories.csv", headers, rows)
 
 
@@ -187,7 +197,17 @@ def export_categories_csv(db: Session = Depends(get_db), user: User = Depends(ge
 def export_locations_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
     locations = list_locations_service(db=db)
     headers = ["id", "name", "description", "created_at", "updated_at"]
-    rows = [[str(l.id), l.name, l.description or "", l.created_at.isoformat(), l.updated_at.isoformat()] for l in locations]
+    rows: list[list[str]] = []
+    for l in locations:
+        created = getattr(l, "created_at", None)
+        updated = getattr(l, "updated_at", None)
+        rows.append([
+            str(l.id),
+            l.name,
+            l.description or "",
+            created.isoformat() if created else "",
+            updated.isoformat() if updated else "",
+        ])
     return _csv_response("locations.csv", headers, rows)
 
 
@@ -195,7 +215,16 @@ def export_locations_csv(db: Session = Depends(get_db), user: User = Depends(get
 def export_uoms_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
     uoms = list_uoms_service(db=db)
     headers = ["id", "label", "created_at", "updated_at"]
-    rows = [[str(u.id), u.label, u.created_at.isoformat(), u.updated_at.isoformat()] for u in uoms]
+    rows: list[list[str]] = []
+    for u in uoms:
+        created = getattr(u, "created_at", None)
+        updated = getattr(u, "updated_at", None)
+        rows.append([
+            str(u.id),
+            u.label,
+            created.isoformat() if created else "",
+            updated.isoformat() if updated else "",
+        ])
     return _csv_response("uoms.csv", headers, rows)
 
 
@@ -408,16 +437,30 @@ def package_update(
         from datetime import date
         exp = date.fromisoformat(expiration_date) if expiration_date else None
         payload = PackageUpdate(
-            barcode=barcode,
-            seq=seq,
+            # Only include fields that were actually provided; others remain unset
             units_remaining=units_remaining,
-            lot_id=lot_id,
             storage_location_id=storage_location_id,
             temp_on_arrival=temp_on_arrival,
-            status=PackageStatus(status) if status else None,
             expiration_date=exp,
         )
-        update_package_service(package_id, payload, db)
+        before = db.get(Package, package_id)
+        prev_snapshot = {
+            "units_remaining": before.units_remaining,
+            "storage_location_id": before.storage_location_id,
+            "temp_on_arrival": before.temp_on_arrival or "",
+            "expiration_date": before.expiration_date,
+        }
+        updated = update_package_service(package_id, payload, db)
+        # Detect if anything actually changed after service call
+        changed = (
+            updated.units_remaining != prev_snapshot["units_remaining"] or
+            updated.storage_location_id != prev_snapshot["storage_location_id"] or
+            (updated.temp_on_arrival or "") != prev_snapshot["temp_on_arrival"] or
+            updated.expiration_date != prev_snapshot["expiration_date"]
+        )
+        if not changed:
+            return toast_response("No changes", redirect="/admin#packages")
+        # Always refresh the page to reflect saved change
         return toast_response("Package updated successfully!", redirect="/admin#packages")
     except Exception as e:
         return toast_response(f"Error updating package: {str(e)}", success=False, status_code=400)
@@ -604,11 +647,17 @@ def user_update(
             email=email,
             first_name=first_name,
             last_name=last_name,
-            role=UserRole(role),
-            password=password if password else None
         )
-        update_user_service(user_id, update_data, db)
-        return toast_response("User updated successfully!", redirect="/admin")
+        user_obj, changed = update_user_service(
+            user_id,
+            update_data,
+            db,
+            role=UserRole(role),
+            password=password if password else None,
+        )
+        if not changed:
+            return toast_response("No changes", redirect="/admin#users")
+        return toast_response("User updated successfully!", redirect="/admin#users")
     except Exception as e:
         return toast_response(f"Error updating user: {str(e)}", success=False, status_code=400)
 

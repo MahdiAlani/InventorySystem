@@ -34,7 +34,8 @@
             <td class="px-3 py-2 text-right">{{ r.units_remaining }}</td>
             {% if is_admin %}
             <td class="px-3 py-2 text-right">
-              <form class="inline-flex items-center gap-2" hx-put="/stock/packages/{{ r.id }}" hx-target="##{{ row_id }}" hx-swap="outerHTML">
+              <form class="inline-flex items-center gap-2" hx-put="/stock/packages/{{ r.id }}" hx-target="##{{ row_id }}" hx-swap="outerHTML"
+                    onsubmit="if(Number(this.querySelector('[name=units_remaining]').value)===Number('{{ r.units_remaining }}')){this.closest('tr').focus();event.preventDefault();return false;}return true;">
                 <input type="number" name="units_remaining" min="0" value="{{ r.units_remaining }}" class="w-20 border-gray-300 rounded-md shadow-sm" />
                 <button class="px-2 py-1 text-xs rounded-md bg-[#11485B] text-white hover:bg-[#0d3849]">Save</button>
               </form>

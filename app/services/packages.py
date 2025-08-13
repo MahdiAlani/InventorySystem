@@ -7,6 +7,7 @@ from app.schemas.package import PackageCreate, PackageUpdate
 from app.models.lot import Lot
 from app.models.storage_location import StorageLocation
 from sqlalchemy.exc import IntegrityError
+from app.services.common import apply_updates
 
 # -------------------------------------------------
 # Package Service helpers / CRUD operations
@@ -88,8 +89,12 @@ def update_package(package_id: int, data: PackageUpdate, db: Session = Depends(g
         if db.query(Package).filter(Package.barcode == data.barcode, Package.id != package_id).first():
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Package already exists")
 
-    for field, value in data.model_dump(exclude_unset=True).items():
-        setattr(pkg, field, value)
+    # Only apply provided, non-None fields; avoid clobbering non-nullable columns
+    update_values = data.model_dump(exclude_unset=True, exclude_none=True)
+    changed = apply_updates(pkg, update_values)
+
+    if not changed:
+        return pkg
 
     try:
         db.commit()

@@ -1,8 +1,8 @@
 from sqlalchemy import String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from app.models.base import Base, PKMixin
+from app.models.base import Base, PKMixin, TimestampMixin
 
-class UnitOfMeasure(Base, PKMixin):
+class UnitOfMeasure(Base, PKMixin, TimestampMixin):
     __tablename__ = "unit_of_measures"
 
     label: Mapped[str] = mapped_column(String(40), nullable=False)

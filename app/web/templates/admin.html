@@ -50,11 +50,36 @@
         <table class="min-w-full text-sm text-left text-gray-700" id="users-table">
           <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
             <tr>
-              <th class="px-6 py-3">Email</th>
-              <th class="px-6 py-3">First Name</th>
-              <th class="px-6 py-3">Last Name</th>
-              <th class="px-6 py-3">Role</th>
-              <th class="px-6 py-3">Created</th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Email
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  First Name
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Last Name
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Role
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="date">
+                <span class="flex items-center gap-1 select-none">
+                  Created
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
               <th class="px-6 py-3 text-center w-12"></th>
             </tr>
           </thead>
@@ -81,6 +106,21 @@
             {% endfor %}
           </tbody>
         </table>
+        <nav class="flex items-center justify-between p-3" aria-label="Users pagination"
+             data-pagination data-limit="20" data-offset="0">
+          <span class="text-xs text-gray-500">
+            Showing <span class="font-semibold text-gray-900" data-showing-start>{{ 1 if users|length > 0 else 0 }}</span>-<span class="font-semibold text-gray-900" data-showing-end>{{ users|length if users|length < 20 else 20 }}</span>
+            of <span class="font-semibold text-gray-900" data-total>{{ users|length }}</span>
+          </span>
+          <div class="inline-flex -space-x-px text-xs h-7">
+            <button type="button" class="page-prev flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700" disabled>
+              Previous
+            </button>
+            <button type="button" class="page-next flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700">
+              Next
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
     
@@ -99,10 +139,30 @@
         <table class="min-w-full text-sm text-left text-gray-700" id="products-table">
           <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
             <tr>
-              <th class="px-6 py-3">Name</th>
-              <th class="px-6 py-3">SKU</th>
-              <th class="px-6 py-3">Supplier</th>
-              <th class="px-6 py-3 text-right">Threshold</th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Name
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  SKU
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Supplier
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3 text-right" data-sort data-type="number">
+                <span class="inline-flex items-center gap-1 select-none">
+                  Threshold
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
               <th class="px-6 py-3 text-center w-12"></th>
             </tr>
           </thead>
@@ -124,6 +184,21 @@
             {% endfor %}
           </tbody>
         </table>
+        <nav class="flex items-center justify-between p-3" aria-label="Products pagination"
+             data-pagination data-limit="20" data-offset="0">
+          <span class="text-xs text-gray-500">
+            Showing <span class="font-semibold text-gray-900" data-showing-start>{{ 1 if products|length > 0 else 0 }}</span>-<span class="font-semibold text-gray-900" data-showing-end>{{ products|length if products|length < 20 else 20 }}</span>
+            of <span class="font-semibold text-gray-900" data-total>{{ products|length }}</span>
+          </span>
+          <div class="inline-flex -space-x-px text-xs h-7">
+            <button type="button" class="page-prev flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700" disabled>
+              Previous
+            </button>
+            <button type="button" class="page-next flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700">
+              Next
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
 
@@ -142,7 +217,12 @@
         <table class="min-w-full text-sm text-left text-gray-700" id="categories-table">
           <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
             <tr>
-              <th class="px-6 py-3">Name</th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Name
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
               <th class="px-6 py-3">Email List</th>
               <th class="px-6 py-3 text-center w-12"></th>
             </tr>
@@ -163,6 +243,21 @@
             {% endfor %}
           </tbody>
         </table>
+        <nav class="flex items-center justify-between p-3" aria-label="Categories pagination"
+             data-pagination data-limit="20" data-offset="0">
+          <span class="text-xs text-gray-500">
+            Showing <span class="font-semibold text-gray-900" data-showing-start>{{ 1 if categories|length > 0 else 0 }}</span>-<span class="font-semibold text-gray-900" data-showing-end>{{ categories|length if categories|length < 20 else 20 }}</span>
+            of <span class="font-semibold text-gray-900" data-total>{{ categories|length }}</span>
+          </span>
+          <div class="inline-flex -space-x-px text-xs h-7">
+            <button type="button" class="page-prev flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700" disabled>
+              Previous
+            </button>
+            <button type="button" class="page-next flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700">
+              Next
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
     
@@ -181,8 +276,18 @@
         <table class="min-w-full text-sm text-left text-gray-700" id="locations-table">
           <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
             <tr>
-              <th class="px-6 py-3">Name</th>
-              <th class="px-6 py-3">Description</th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Name
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Description
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
               <th class="px-6 py-3 text-center w-12"></th>
             </tr>
           </thead>
@@ -202,6 +307,21 @@
             {% endfor %}
           </tbody>
         </table>
+        <nav class="flex items-center justify-between p-3" aria-label="Locations pagination"
+             data-pagination data-limit="20" data-offset="0">
+          <span class="text-xs text-gray-500">
+            Showing <span class="font-semibold text-gray-900" data-showing-start>{{ 1 if locations|length > 0 else 0 }}</span>-<span class="font-semibold text-gray-900" data-showing-end>{{ locations|length if locations|length < 20 else 20 }}</span>
+            of <span class="font-semibold text-gray-900" data-total>{{ locations|length }}</span>
+          </span>
+          <div class="inline-flex -space-x-px text-xs h-7">
+            <button type="button" class="page-prev flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700" disabled>
+              Previous
+            </button>
+            <button type="button" class="page-next flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700">
+              Next
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
     
@@ -220,7 +340,12 @@
         <table class="min-w-full text-sm text-left text-gray-700" id="uoms-table">
           <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
             <tr>
-              <th class="px-6 py-3">Label</th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Label
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
               <th class="px-6 py-3 text-center w-12"></th>
             </tr>
           </thead>
@@ -239,6 +364,21 @@
             {% endfor %}
           </tbody>
         </table>
+        <nav class="flex items-center justify-between p-3" aria-label="UOMs pagination"
+             data-pagination data-limit="20" data-offset="0">
+          <span class="text-xs text-gray-500">
+            Showing <span class="font-semibold text-gray-900" data-showing-start>{{ 1 if uoms|length > 0 else 0 }}</span>-<span class="font-semibold text-gray-900" data-showing-end>{{ uoms|length if uoms|length < 20 else 20 }}</span>
+            of <span class="font-semibold text-gray-900" data-total>{{ uoms|length }}</span>
+          </span>
+          <div class="inline-flex -space-x-px text-xs h-7">
+            <button type="button" class="page-prev flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700" disabled>
+              Previous
+            </button>
+            <button type="button" class="page-next flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700">
+              Next
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
     
@@ -250,7 +390,7 @@
         <div class="flex items-center gap-3" data-search-scope="packages">
           <input type="text" data-search-input placeholder="Search by barcode, lot, location…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
           <a href="/admin/export/packages.csv" class="inline-flex items-center h-10 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-sm">Export CSV</a>
-          <a href="/admin/packages/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Package</a>
+          
         </div>
       </div>
 
@@ -258,13 +398,48 @@
         <table class="min-w-full text-sm text-left text-gray-700" id="packages-table">
           <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
             <tr>
-              <th class="px-6 py-3">Barcode</th>
-              <th class="px-6 py-3">Lot</th>
-              <th class="px-6 py-3">Product</th>
-              <th class="px-6 py-3">Location</th>
-              <th class="px-6 py-3 text-right">Units</th>
-              <th class="px-6 py-3">Status</th>
-              <th class="px-6 py-3">Expiration</th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Barcode
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Lot
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Product
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Location
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3 text-right" data-sort data-type="number">
+                <span class="inline-flex items-center gap-1 select-none">
+                  Units
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Status
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3" data-sort data-type="date">
+                <span class="flex items-center gap-1 select-none">
+                  Expiration
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
               <th class="px-6 py-3 text-center w-12"></th>
             </tr>
           </thead>
@@ -289,6 +464,21 @@
             {% endfor %}
           </tbody>
         </table>
+        <nav class="flex items-center justify-between p-3" aria-label="Packages pagination"
+             data-pagination data-limit="20" data-offset="0">
+          <span class="text-xs text-gray-500">
+            Showing <span class="font-semibold text-gray-900" data-showing-start>{{ 1 if packages|length > 0 else 0 }}</span>-<span class="font-semibold text-gray-900" data-showing-end>{{ packages|length if packages|length < 20 else 20 }}</span>
+            of <span class="font-semibold text-gray-900" data-total>{{ packages|length }}</span>
+          </span>
+          <div class="inline-flex -space-x-px text-xs h-7">
+            <button type="button" class="page-prev flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700" disabled>
+              Previous
+            </button>
+            <button type="button" class="page-next flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700">
+              Next
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
     
@@ -298,4 +488,6 @@
 
 {% block page_scripts %}
 <script type="module" src="{{ url_for('static', path='js/pages/admin.js') }}" defer></script>
+<script type="module" src="{{ url_for('static', path='js/components/pagination.js') }}" defer></script>
+<script type="module" src="{{ url_for('static', path='js/components/sortable.js') }}" defer></script>
 {% endblock %}
