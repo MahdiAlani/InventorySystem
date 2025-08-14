@@ -14,7 +14,6 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from app.core.config import settings
 from app.models.storage_location import StorageLocation
 from app.models.category import Category
-from app.models.department import Department
 from app.models.product import Product
 from app.models.unit_of_measure import UnitOfMeasure
 
@@ -86,21 +85,6 @@ def create_categories(session: Session, df: DataFrame) -> Dict[str, Category]:
     return cats
 
 
-def create_departments(session: Session, df: DataFrame) -> Dict[str, Department]:
-    print("\nCreating Departments...")
-    deps: Dict[str, Department] = {}
-    # Use distinct supplier names as an example grouping to seed departments if available, else mirror categories
-    col = 'standardized_department' if 'standardized_department' in df.columns else 'standardized_category'
-    for dep in df[col].dropna().unique().tolist():
-        key = str(dep)
-        d = Department(name=key, email_list=[])
-        session.add(d)
-        session.flush()
-        deps[key] = d
-        print(f"  Created Department: {key}")
-    return deps
-
-
 def safe_int(value: Any, default: int = 0) -> int:
     try:
         return int(value)
@@ -170,7 +154,6 @@ def seed_database() -> None:
     with Session(engine) as session:
         uoms = create_units(session, products_df)
         cats = create_categories(session, products_df)
-        deps = create_departments(session, products_df)
         create_products(session, products_df, uoms, cats)
         create_locations(session, loc_df)
         print("\nCommitting changes to database...")
@@ -183,8 +166,6 @@ if __name__ == "__main__":
     print("This will seed the database with:")
     print(f"- {products_df['unit_type'].dropna().nunique()} Units of Measure")
     print(f"- {products_df['standardized_category'].dropna().nunique()} Categories")
-    dep_col = 'standardized_department' if 'standardized_department' in products_df.columns else 'standardized_category'
-    print(f"- {products_df[dep_col].dropna().nunique()} Departments")
     print(f"- {len(products_df)} Products")
     loc_df = load_locations_frame(LOC_XLSX)
     print(f"- {len(loc_df)} Storage Locations")
