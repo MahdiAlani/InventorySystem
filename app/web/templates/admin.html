@@ -8,7 +8,7 @@
     <!-- Header -->
     <div class="text-center">
       <h1 class="text-3xl font-bold text-gray-900">System Administration</h1>
-      <p class="mt-2 text-gray-600">Manage users, categories, storage locations, and units of measure</p>
+      <p class="mt-2 text-gray-600">Manage users, products, categories, departments, storage locations, and units of measure</p>
     </div>
     
     <!-- Tab Navigation -->
@@ -22,6 +22,9 @@
         </button>
         <button data-tab="categories" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
           Categories
+        </button>
+        <button data-tab="departments" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
+          Departments
         </button>
         <button data-tab="locations" class="py-2 px-4 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:border-gray-300 rounded-t-md">
           Storage Locations
@@ -223,7 +226,6 @@
                   <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
                 </span>
               </th>
-              <th class="px-6 py-3">Email List</th>
               <th class="px-6 py-3 text-center w-12"></th>
             </tr>
           </thead>
@@ -231,7 +233,6 @@
             {% for category in categories %}
             <tr id="category-{{ category.id }}" class="border-t hover:bg-gray-50">
               <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ category.name }}</td>
-              <td class="px-6 py-4 text-sm text-gray-900">{{ category.email_list | join(', ') }}</td>
               <td class="px-6 py-4 text-center">
                 <button class="caret-toggle text-[#11485B] hover:text-[#0d3849]" data-type="category" data-id="{{ category.id }}">
                   <svg class="w-3 h-3 transform transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
@@ -248,6 +249,65 @@
           <span class="text-xs text-gray-500">
             Showing <span class="font-semibold text-gray-900" data-showing-start>{{ 1 if categories|length > 0 else 0 }}</span>-<span class="font-semibold text-gray-900" data-showing-end>{{ categories|length if categories|length < 20 else 20 }}</span>
             of <span class="font-semibold text-gray-900" data-total>{{ categories|length }}</span>
+          </span>
+          <div class="inline-flex -space-x-px text-xs h-7">
+            <button type="button" class="page-prev flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700" disabled>
+              Previous
+            </button>
+            <button type="button" class="page-next flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700">
+              Next
+            </button>
+          </div>
+        </nav>
+      </div>
+    </div>
+
+    <!-- Departments Tab -->
+    <div data-tab-content="departments" class="space-y-6 hidden">
+      <div class="flex justify-between items-center">
+        <h2 class="text-xl font-semibold text-gray-900">Department Management</h2>
+        <div class="flex items-center gap-3" data-search-scope="departments">
+          <input type="text" data-search-input placeholder="Search departments…" class="w-64 md:w-80 h-10 border-gray-300 rounded-md shadow-sm" />
+          <a href="/admin/export/departments.csv" class="inline-flex items-center h-10 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-sm">Export CSV</a>
+          <a href="/admin/departments/new" class="inline-flex items-center h-10 px-4 whitespace-nowrap leading-none bg-[#11485B] text-white rounded-md hover:bg-[#0d3849] font-medium text-sm">Add Department</a>
+        </div>
+      </div>
+
+      <div class="bg-white shadow rounded-lg overflow-hidden">
+        <table class="min-w-full text-sm text-left text-gray-700" id="departments-table">
+          <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
+            <tr>
+              <th class="px-6 py-3" data-sort data-type="text">
+                <span class="flex items-center gap-1 select-none">
+                  Name
+                  <svg class="w-3 h-3 transform rotate-0 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M5 7h10l-5 6-5-6Z"/></svg>
+                </span>
+              </th>
+              <th class="px-6 py-3">Email List</th>
+              <th class="px-6 py-3 text-center w-12"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for department in departments %}
+            <tr id="department-{{ department.id }}" class="border-t hover:bg-gray-50">
+              <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ department.name }}</td>
+              <td class="px-6 py-4 text-sm text-gray-900">{{ department.email_list | join(', ') }}</td>
+              <td class="px-6 py-4 text-center">
+                <button class="caret-toggle text-[#11485B] hover:text-[#0d3849]" data-type="department" data-id="{{ department.id }}">
+                  <svg class="w-3 h-3 transform transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M5 7h10l-5 6-5-6Z"/>
+                  </svg>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <nav class="flex items-center justify-between p-3" aria-label="Departments pagination"
+             data-pagination data-limit="20" data-offset="0">
+          <span class="text-xs text-gray-500">
+            Showing <span class="font-semibold text-gray-900" data-showing-start>{{ 1 if departments|length > 0 else 0 }}</span>-<span class="font-semibold text-gray-900" data-showing-end>{{ departments|length if departments|length < 20 else 20 }}</span>
+            of <span class="font-semibold text-gray-900" data-total>{{ departments|length }}</span>
           </span>
           <div class="inline-flex -space-x-px text-xs h-7">
             <button type="button" class="page-prev flex items-center justify-center px-3 h-7 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700" disabled>

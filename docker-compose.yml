@@ -5,7 +5,9 @@ services:
     build: .
     env_file:
       - .env
+    environment:
+      DATABASE_URL: "sqlite:////app/data/dev.db"
     volumes:
-      - ./dev.db:/app/dev.db
+      - ./data:/app/data
     ports:
-      - "8000:8000" 
+      - "8000:8000"

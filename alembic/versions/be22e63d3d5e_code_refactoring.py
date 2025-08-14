@@ -34,10 +34,12 @@ def upgrade() -> None:
     )
     op.create_index(op.f('ix_transaction_lines_package_id'), 'transaction_lines', ['package_id'], unique=False)
     op.create_index(op.f('ix_transaction_lines_transaction_id'), 'transaction_lines', ['transaction_id'], unique=False)
-    op.alter_column('categories', 'email_list',
-               existing_type=sa.VARCHAR(length=255),
-               type_=sa.JSON(),
-               existing_nullable=False)
+    # Remove categories.email_list as this has moved to departments only
+    with op.batch_alter_table('categories') as batch_op:
+        try:
+            batch_op.drop_column('email_list')
+        except Exception:
+            pass
     op.add_column('lots', sa.Column('storage_location_id', sa.Integer(), nullable=False))
     op.drop_index('ix_lot_exp_status', table_name='lots')
     op.drop_index('ix_lots_expiration_date', table_name='lots')
@@ -203,10 +205,7 @@ def downgrade() -> None:
     op.create_index('ix_lots_expiration_date', 'lots', ['expiration_date'], unique=False)
     op.create_index('ix_lot_exp_status', 'lots', ['expiration_date', 'status'], unique=False)
     op.drop_column('lots', 'storage_location_id')
-    op.alter_column('categories', 'email_list',
-               existing_type=sa.JSON(),
-               type_=sa.VARCHAR(length=255),
-               existing_nullable=False)
+    # No-op: categories.email_list was removed; skip recreating it on downgrade
     op.drop_index(op.f('ix_transaction_lines_transaction_id'), table_name='transaction_lines')
     op.drop_index(op.f('ix_transaction_lines_package_id'), table_name='transaction_lines')
     op.drop_table('transaction_lines')

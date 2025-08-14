@@ -20,7 +20,8 @@ def create_category(data: CategoryCreate, db: Session = Depends(get_db)):
     """Create a new category."""
 
     # Check if the category already exists
-    if db.get(Category, data.name):
+    existing = db.query(Category).filter(Category.name == data.name).first()
+    if existing:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Category already exists")
 
     category = Category(**data.model_dump())
@@ -55,7 +56,8 @@ def update_category(category_id: int, data: CategoryUpdate, db: Session = Depend
 
     # If updating name, ensure uniqueness
     if data.name and data.name != category.name:
-        if db.get(Category, data.name):
+        exists = db.query(Category).filter(Category.name == data.name).first()
+        if exists:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Category name already exists")
 
     for field, value in data.model_dump(exclude_unset=True).items():

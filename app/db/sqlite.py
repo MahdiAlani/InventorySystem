@@ -63,6 +63,9 @@ def init_db() -> None:
         # categories timestamps
         _ensure_column(conn, "categories", "created_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
         _ensure_column(conn, "categories", "updated_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
+        # departments timestamps
+        _ensure_column(conn, "departments", "created_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
+        _ensure_column(conn, "departments", "updated_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
         # storage_locations timestamps
         _ensure_column(conn, "storage_locations", "created_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
         _ensure_column(conn, "storage_locations", "updated_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")

@@ -11,6 +11,7 @@ from app.core.toast import toast_response
 from app.models.user import User
 from app.models.enums import UserRole
 from app.models.category import Category
+from app.models.department import Department
 from app.models.storage_location import StorageLocation
 from app.models.unit_of_measure import UnitOfMeasure
 from app.web.utils import templates, get_base_template_context
@@ -62,12 +63,21 @@ from app.services.packages import (
     update_package as update_package_service,
     delete_package as delete_package_service,
 )
+from app.services.departments import (
+    list_departments as list_departments_service,
+    create_department as create_department_service,
+    update_department as update_department_service,
+    delete_department as delete_department_service,
+    get_department_by_id as get_department_by_id_service,
+)
 from app.schemas.transaction import TransactionUpdate
 from app.schemas.package import PackageCreate, PackageUpdate
 from app.models.enums import TxType, TransactionStatus, PackageStatus
 from app.models.package import Package
 from app.schemas.user import UserCreate
 from app.schemas.category import CategoryCreate, CategoryUpdate
+from app.schemas.department import DepartmentCreate, DepartmentUpdate
+from app.schemas.department import DepartmentCreate, DepartmentUpdate
 from app.schemas.storage_location import StorageLocationCreate, StorageLocationUpdate
 from app.schemas.unit_of_measure import UnitOfMeasureCreate, UnitOfMeasureUpdate
 from app.schemas.product import ProductCreate, ProductUpdate
@@ -89,6 +99,8 @@ def admin_page(
     users = list_users_service(db)
     products = list_products_service(db=db)
     categories = list_categories_service(db)
+    from app.services.departments import list_departments as list_departments_service
+    departments = list_departments_service(db)
     locations = list_locations_service(db=db)
     uoms = list_uoms_service(db=db)
     # Packages for admin tab
@@ -104,6 +116,7 @@ def admin_page(
         "users": users,
         "products": products,
         "categories": categories,
+        "departments": departments,
         "locations": locations,
         "uoms": uoms,
         "packages": packages,
@@ -178,7 +191,7 @@ def export_products_csv(db: Session = Depends(get_db), user: User = Depends(get_
 @router.get("/admin/export/categories.csv")
 def export_categories_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
     categories = list_categories_service(db)
-    headers = ["id", "name", "email_list", "created_at", "updated_at"]
+    headers = ["id", "name", "created_at", "updated_at"]
     rows: list[list[str]] = []
     for c in categories:
         created = getattr(c, "created_at", None)
@@ -186,11 +199,28 @@ def export_categories_csv(db: Session = Depends(get_db), user: User = Depends(ge
         rows.append([
             str(c.id),
             c.name,
-            ", ".join(c.email_list or []),
             created.isoformat() if created else "",
             updated.isoformat() if updated else "",
         ])
     return _csv_response("categories.csv", headers, rows)
+
+
+@router.get("/admin/export/departments.csv")
+def export_departments_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+    deps = list_departments_service(db)
+    headers = ["id", "name", "email_list", "created_at", "updated_at"]
+    rows: list[list[str]] = []
+    for d in deps:
+        created = getattr(d, "created_at", None)
+        updated = getattr(d, "updated_at", None)
+        rows.append([
+            str(d.id),
+            d.name,
+            ", ".join(d.email_list or []),
+            created.isoformat() if created else "",
+            updated.isoformat() if updated else "",
+        ])
+    return _csv_response("departments.csv", headers, rows)
 
 
 @router.get("/admin/export/locations.csv")
@@ -742,13 +772,10 @@ def category_create(
     user: User = Depends(get_current_user),
     _: None = Depends(require_admin),
     name: str = Form(...),
-    email_list: str = Form(...),
 ):
     """Create a new category."""
     try:
-        # Parse email list (comma-separated)
-        emails = [email.strip() for email in email_list.split(",") if email.strip()]
-        category_data = CategoryCreate(name=name, email_list=emails)
+        category_data = CategoryCreate(name=name)
         create_category_service(category_data, db)
         return toast_response("Category created successfully!", redirect="/admin#categories")
     except Exception as e:
@@ -782,16 +809,13 @@ def category_update(
     user: User = Depends(get_current_user),
     _: None = Depends(require_admin),
     name: str = Form(...),
-    email_list: str = Form(...),
 ):
     """Update category."""
     try:
-        # Parse email list (comma-separated)
-        emails = [email.strip() for email in email_list.split(",") if email.strip()]
         current = get_category_by_id_service(category_id, db)
-        if current and current.name == name and (current.email_list or []) == emails:
+        if current and current.name == name:
             return toast_response("No changes", redirect="/admin#categories")
-        update_data = CategoryUpdate(name=name, email_list=emails)
+        update_data = CategoryUpdate(name=name)
         update_category_service(category_id, update_data, db)
         return toast_response("Category updated successfully!", redirect="/admin#categories")
     except Exception as e:
@@ -812,6 +836,94 @@ def category_delete(
         return toast_response("Category deleted successfully!", redirect="/admin#categories")
     except Exception as e:
         return toast_response(f"Error deleting category: {str(e)}", success=False, status_code=400)
+
+
+# ==================== DEPARTMENT MANAGEMENT ====================
+
+@router.get("/admin/departments/new", response_class=HTMLResponse)
+def department_new_form(
+    request: Request,
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Show form to create a new department."""
+    context = get_base_template_context(user, request=request)
+    return templates.TemplateResponse("admin/department_new.html", context)
+
+
+@router.post("/admin/departments/new")
+def department_create(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    name: str = Form(...),
+    email_list: str = Form(...),
+):
+    """Create a new department."""
+    try:
+        emails = [email.strip() for email in email_list.split(",") if email.strip()]
+        department_data = DepartmentCreate(name=name, email_list=emails)
+        create_department_service(department_data, db)
+        return toast_response("Department created successfully!", redirect="/admin#departments")
+    except Exception as e:
+        return toast_response(f"Error creating department: {str(e)}", success=False, status_code=400)
+
+
+@router.get("/admin/departments/{department_id}/panel", response_class=HTMLResponse)
+def department_panel(
+    request: Request,
+    department_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Get edit panel for a department."""
+    department = get_department_by_id_service(department_id, db)
+    if not department:
+        raise HTTPException(status_code=404, detail="Department not found")
+    context = get_base_template_context(user, request=request)
+    context.update({"department": department})
+    return templates.TemplateResponse("admin/panels/department_panel.html", context)
+
+
+@router.put("/admin/departments/{department_id}")
+def department_update(
+    request: Request,
+    department_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+    name: str = Form(...),
+    email_list: str = Form(...),
+):
+    """Update department."""
+    try:
+        emails = [email.strip() for email in email_list.split(",") if email.strip()]
+        current = get_department_by_id_service(department_id, db)
+        if current and current.name == name and (current.email_list or []) == emails:
+            return toast_response("No changes", redirect="/admin#departments")
+        update_data = DepartmentUpdate(name=name, email_list=emails)
+        update_department_service(department_id, update_data, db)
+        return toast_response("Department updated successfully!", redirect="/admin#departments")
+    except Exception as e:
+        return toast_response(f"Error updating department: {str(e)}", success=False, status_code=400)
+
+
+@router.delete("/admin/departments/{department_id}")
+def department_delete(
+    request: Request,
+    department_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(require_admin),
+):
+    """Delete department."""
+    try:
+        delete_department_service(department_id, db)
+        return toast_response("Department deleted successfully!", redirect="/admin#departments")
+    except Exception as e:
+        return toast_response(f"Error deleting department: {str(e)}", success=False, status_code=400)
 
 
 # ==================== STORAGE LOCATION MANAGEMENT ====================

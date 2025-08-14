@@ -99,6 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Load the edit panel
     const pluralMap = {
       category: 'categories',
+      department: 'departments',
     };
     const plural = pluralMap[type] || `${type}s`;
     htmx.ajax('GET', `/admin/${plural}/${id}/panel`, { target: row, swap: 'afterend' })
@@ -144,6 +145,17 @@ document.addEventListener('DOMContentLoaded', () => {
     container: document.getElementById('categories-table'),
     searchInput: document.querySelector('[data-search-scope="categories"] input[data-search-input]'),
     rowSelector: 'tbody tr[id^="category-"]',
+    predicate: (tr, q) => {
+      const name = tr.children[0]?.textContent.toLowerCase() || '';
+      return !q || name.includes(q);
+    },
+  });
+
+  // Departments
+  setupFilter({
+    container: document.getElementById('departments-table'),
+    searchInput: document.querySelector('[data-search-scope="departments"] input[data-search-input]'),
+    rowSelector: 'tbody tr[id^="department-"]',
     predicate: (tr, q) => {
       const name = tr.children[0]?.textContent.toLowerCase() || '';
       const emails = tr.children[1]?.textContent.toLowerCase() || '';

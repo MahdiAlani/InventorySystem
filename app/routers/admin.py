@@ -46,6 +46,17 @@ from app.schemas.unit_of_measure import (
     UnitOfMeasureRead,
     UnitOfMeasureUpdate,
 )
+from app.schemas.department import (
+    DepartmentCreate,
+    DepartmentRead,
+    DepartmentUpdate,
+)
+from app.services.departments import (
+    list_departments as list_departments_service,
+    create_department as create_department_service,
+    update_department as update_department_service,
+    delete_department as delete_department_service,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
@@ -135,3 +146,25 @@ def update_uom(uom_id: int, data: UnitOfMeasureUpdate, db: Session = Depends(get
 @router.delete("/uoms/{uom_id}")
 def delete_uom(uom_id: int, db: Session = Depends(get_db)):
     return delete_uom_service(uom_id, db) 
+
+
+# -------------------- Departments --------------------
+
+@router.get("/departments", response_model=list[DepartmentRead])
+def list_departments(db: Session = Depends(get_db)):
+    return list_departments_service(db)
+
+
+@router.post("/departments", response_model=DepartmentRead, status_code=status.HTTP_201_CREATED)
+def create_department(data: DepartmentCreate, db: Session = Depends(get_db)):
+    return create_department_service(data, db)
+
+
+@router.put("/departments/{department_id}", response_model=DepartmentRead)
+def update_department(department_id: int, data: DepartmentUpdate, db: Session = Depends(get_db)):
+    return update_department_service(department_id, data, db)
+
+
+@router.delete("/departments/{department_id}")
+def delete_department(department_id: int, db: Session = Depends(get_db)):
+    return delete_department_service(department_id, db)

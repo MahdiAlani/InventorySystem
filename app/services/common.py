@@ -16,3 +16,4 @@ def apply_updates(instance: Any, updates: Mapping[str, Any]) -> bool:
     return changed
 
 
+
