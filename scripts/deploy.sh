@@ -5,9 +5,9 @@ set -euo pipefail
 IMAGE_NAME="app"
 CONTAINER_NAME="labapp"
 ENV_FILE=".env"
-DATA_DIR="/srv/labapp/data"              # host directory
-DB_NAME="dev.db"                         # filename on host inside DATA_DIR
-DB_URL="sqlite:////app/data/${DB_NAME}"  # in container path
+DATA_DIR="/srv/labapp/data"             # host directory for persistence
+DB_NAME="dev.db"                        # filename on host
+DB_URL="sqlite:////app/data/${DB_NAME}" # container path
 
 # Helpers
 info() { echo -e "\033[1;34m[INFO]\033[0m $*"; }
@@ -19,67 +19,38 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
 # Pull latest code
-info "Pulling latest code from Git..."
+info "Pulling latest code..."
 git pull --ff-only || die "Git pull failed"
 
-# Ensure persistent data directory
+# Ensure persistent data dir
 info "Ensuring data dir at ${DATA_DIR}..."
 sudo mkdir -p "${DATA_DIR}"
 sudo chown "$(id -u)":"$(id -g)" "${DATA_DIR}"
 
-# Backup DB if it exists
-if [ -f "${DATA_DIR}/${DB_NAME}" ]; then
-  TS="$(date +%F-%H%M%S)"
-  cp "${DATA_DIR}/${DB_NAME}" "${DATA_DIR}/${DB_NAME}.bak.${TS}"
-  info "Backup written to ${DATA_DIR}/${DB_NAME}.bak.${TS}"
-fi
-
 # Build image
-info "Building Docker image '${IMAGE_NAME}'..."
+info "Building image ${IMAGE_NAME}..."
 docker build -t "${IMAGE_NAME}" .
 
 # Prepare env args
 if [ -f "${ENV_FILE}" ]; then
   ENV_ARGS=(--env-file "${ENV_FILE}")
 else
-  warn "Env file '${ENV_FILE}' not found. Continuing without it."
+  warn "Env file ${ENV_FILE} not found. Continuing without it."
   ENV_ARGS=()
 fi
 
-# Dry run Alembic to SQL for review
-info "Generating Alembic plan (dry run)..."
-docker run --rm \
-  -v "${DATA_DIR}":/app/data \
-  -e DATABASE_URL="${DB_URL}" \
-  -e SQLITE_PATH="${DB_URL}" \
-  "${ENV_ARGS[@]}" \
-  "${IMAGE_NAME}" \
-  sh -lc 'alembic upgrade head --sql' > /tmp/alembic_plan.sql || true
-info "Plan written to /tmp/alembic_plan.sql"
-grep -nE "DROP TABLE|DROP COLUMN|ALTER TABLE .* DROP" /tmp/alembic_plan.sql || true
-
-# Apply Alembic migrations for real
-info "Applying Alembic migrations..."
-docker run --rm \
-  -v "${DATA_DIR}":/app/data \
-  -e DATABASE_URL="${DB_URL}" \
-  -e SQLITE_PATH="${DB_URL}" \
-  "${ENV_ARGS[@]}" \
-  "${IMAGE_NAME}" \
-  sh -lc 'alembic upgrade head'
-
-# Stop and remove existing app container
+# Stop and remove old container if present
 if docker ps -q -f "name=^/${CONTAINER_NAME}$" | grep -q .; then
-  info "Stopping existing container '${CONTAINER_NAME}'..."
-  docker stop "${CONTAINER_NAME}"
+  info "Stopping ${CONTAINER_NAME}..."
+  docker stop "${CONTAINER_NAME}" >/dev/null
 fi
 if docker ps -aq -f "name=^/${CONTAINER_NAME}$" | grep -q .; then
-  info "Removing old container '${CONTAINER_NAME}'..."
-  docker rm "${CONTAINER_NAME}"
+  info "Removing ${CONTAINER_NAME}..."
+  docker rm "${CONTAINER_NAME}" >/dev/null
 fi
 
-# Start new app container with directory bind mount
-info "Starting new container '${CONTAINER_NAME}'..."
+# Start new container with persistent volume
+info "Starting ${CONTAINER_NAME}..."
 docker run -d \
   --name "${CONTAINER_NAME}" \
   --restart=always \
@@ -90,5 +61,4 @@ docker run -d \
   "${ENV_ARGS[@]}" \
   "${IMAGE_NAME}"
 
-info "Deployment complete. App should be live on port 8000."
-info "Verify: docker inspect ${CONTAINER_NAME} | grep -A6 Mounts"
+info "Done. App is on port 8000."
