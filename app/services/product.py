@@ -5,6 +5,7 @@ from app.models.product import Product
 from app.schemas.product import ProductCreate, ProductUpdate
 from app.models.category import Category
 from app.models.unit_of_measure import UnitOfMeasure
+from app.models.department import Department
 from sqlalchemy.exc import IntegrityError
 
 def get_product(product_id: int, db: Session = Depends(get_db)):
@@ -43,6 +44,12 @@ def create_product(data: ProductCreate, db: Session = Depends(get_db)):
     if not uom:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="UOM not found")
 
+    # If provided, check if the department exists
+    if getattr(data, "department_id", None):
+        dep = db.get(Department, data.department_id)
+        if not dep:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Department not found")
+
     # Check if the product already exists
     if db.get(Product, data.name):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Product already exists")
@@ -80,6 +87,13 @@ def update_product(product_id: int, data: ProductUpdate, db: Session = Depends(g
         uom = db.get(UnitOfMeasure, data.uom_id)
         if not uom:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="UOM not found")
+
+    # If updating department, validate it exists
+    if data.department_id is not None:
+        if data.department_id:
+            dep = db.get(Department, data.department_id)
+            if not dep:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Department not found")
 
     # Check if the product already exists
     if data.name:

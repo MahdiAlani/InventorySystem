@@ -76,6 +76,7 @@ from app.models.enums import TxType, TransactionStatus, PackageStatus
 from app.models.package import Package
 from app.schemas.user import UserCreate
 from app.schemas.category import CategoryCreate, CategoryUpdate
+from app.schemas.department import DepartmentRead
 from app.schemas.department import DepartmentCreate, DepartmentUpdate
 from app.schemas.department import DepartmentCreate, DepartmentUpdate
 from app.schemas.storage_location import StorageLocationCreate, StorageLocationUpdate
@@ -161,12 +162,13 @@ def export_products_csv(db: Session = Depends(get_db), user: User = Depends(get_
     products = list_products_service(db=db)
     headers = [
         "id", "name", "ref", "supplier", "reorder_threshold", "units_per_package",
-        "category_id", "category_name", "uom_id", "uom_label", "storage_temp",
+        "category_id", "category_name", "department_id", "department_name", "uom_id", "uom_label", "storage_temp",
         "description", "price", "created_at", "updated_at"
     ]
     rows: list[list[str]] = []
     for p in products:
         category = getattr(p, "category", None)
+        department = getattr(p, "department", None)
         uom = getattr(p, "uom", None)
         rows.append([
             str(p.id),
@@ -177,6 +179,8 @@ def export_products_csv(db: Session = Depends(get_db), user: User = Depends(get_
             str(p.units_per_package),
             str(getattr(category, 'id', '')),
             getattr(category, 'name', '') or '',
+            str(getattr(department, 'id', '')),
+            getattr(department, 'name', '') or '',
             str(getattr(uom, 'id', '')),
             getattr(uom, 'label', '') or '',
             p.storage_temp,
@@ -858,7 +862,7 @@ def department_create(
     user: User = Depends(get_current_user),
     _: None = Depends(require_admin),
     name: str = Form(...),
-    email_list: str = Form(...),
+    email_list: str = Form(""),
 ):
     """Create a new department."""
     try:
@@ -895,7 +899,7 @@ def department_update(
     user: User = Depends(get_current_user),
     _: None = Depends(require_admin),
     name: str = Form(...),
-    email_list: str = Form(...),
+    email_list: str = Form(""),
 ):
     """Update department."""
     try:
@@ -1115,10 +1119,12 @@ def product_new_form(
 ):
     """Show form to create a new product."""
     categories = db.query(Category).order_by(Category.name).all()
+    departments = list_departments_service(db)
     uoms = db.query(UnitOfMeasure).order_by(UnitOfMeasure.label).all()
     context = get_base_template_context(user, request=request)
     context.update({
         "categories": categories,
+        "departments": departments,
         "uoms": uoms,
     })
     return templates.TemplateResponse("admin/product_new.html", context)
@@ -1137,12 +1143,17 @@ def product_create(
     supplier: str = Form(...),
     category_id: int = Form(...),
     uom_id: int = Form(...),
+    department_id: Optional[str] = Form(None),
     storage_temp: str = Form(...),
     description: str | None = Form(None),
     price: float = Form(0),
     packages_only: str | None = Form(None),
 ):
     """Create a new product."""
+
+    dept_id = int(department_id) if department_id else None
+
+
     try:
         payload = ProductCreate(
             name=name,
@@ -1152,6 +1163,7 @@ def product_create(
             supplier=supplier,
             category_id=category_id,
             uom_id=uom_id,
+            department_id=dept_id,
             storage_temp=storage_temp,
             description=description,
             price=price,
@@ -1176,12 +1188,14 @@ def product_panel(
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
     categories = db.query(Category).order_by(Category.name).all()
+    departments = list_departments_service(db)
     uoms = db.query(UnitOfMeasure).order_by(UnitOfMeasure.label).all()
 
     context = get_base_template_context(user, request=request)
     context.update({
         "product": product,
         "categories": categories,
+        "departments": departments,
         "uoms": uoms,
         "editable": True,
         "is_admin": True,
@@ -1207,8 +1221,10 @@ def product_update(
     description: str | None = Form(None),
     price: float = Form(0.0),
     packages_only: str | None = Form(None),
+    department_id: Optional[str] = Form(None),
 ):
     """Update product."""
+    dept_id = int(department_id) if department_id else None
     try:
         # Load current to detect no-op
         product = get_product_service(product_id, db)
@@ -1220,7 +1236,8 @@ def product_update(
             product.storage_temp != storage_temp or
             (product.description or "") != (description or "") or
             (product.price or 0.0) != (float(price) if price is not None else 0.0) or
-            (product.packages_only or False) != bool(packages_only)
+            (product.packages_only or False) != bool(packages_only) or
+            product.department_id != dept_id
         )
 
         if not changed:
@@ -1235,6 +1252,7 @@ def product_update(
             description=description,
             price=float(price) if price is not None else None,
             packages_only=bool(packages_only),
+            department_id=dept_id,
         )
         update_product_service(product_id, update_data, db)
         return toast_response("Product updated successfully!", redirect="/admin#products")

@@ -7,6 +7,7 @@ class ProductBase(BaseModel):
     name:              str = Field(..., min_length=1)
     ref:               str = Field(..., min_length=1)
     category_id:       int
+    department_id:     Optional[int] = None
     supplier:          str = Field(..., min_length=1)
     reorder_threshold: int = 0
     units_per_package: int = 1
@@ -25,6 +26,7 @@ class ProductUpdate(BaseModel):
     """Schema for updating an existing product"""
     name:              Optional[str] = Field(None, min_length=1)
     category_id:       Optional[int] = None
+    department_id:     Optional[int] = None
     reorder_threshold: Optional[int] = None
     uom_id:            Optional[int] = None
     storage_temp:      Optional[str] = Field(None, min_length=1)

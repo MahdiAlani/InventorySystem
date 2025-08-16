@@ -16,6 +16,7 @@ from app.models.storage_location import StorageLocation
 from app.models.category import Category
 from app.models.product import Product
 from app.models.unit_of_measure import UnitOfMeasure
+from app.models.department import Department
 
 # ---------- Config ----------
 TRANSFORMED_XLSX = os.path.join(os.path.dirname(__file__), "transformed_data.xlsx")
@@ -85,6 +86,25 @@ def create_categories(session: Session, df: DataFrame) -> Dict[str, Category]:
     return cats
 
 
+def create_departments(session: Session, names: List[str]) -> Dict[str, Department]:
+    print("\nCreating Departments...")
+    deps: Dict[str, Department] = {}
+    existing: Set[str] = {n for (n,) in session.query(Department.name).all()}
+    for raw_name in names:
+        key = str(raw_name).strip()
+        if not key:
+            continue
+        if key in existing:
+            print(f"  Skipping existing Department: {key}")
+            continue
+        dep = Department(name=key, email_list=[])
+        session.add(dep)
+        session.flush()
+        deps[key] = dep
+        print(f"  Created Department: {key}")
+    return deps
+
+
 def safe_int(value: Any, default: int = 0) -> int:
     try:
         return int(value)
@@ -105,10 +125,16 @@ def create_products(session: Session, df: DataFrame, uoms: Dict[str, UnitOfMeasu
         uom_key = cast(str, getattr(row, "unit_type"))
         cat_key = cast(str, getattr(row, "standardized_category"))
         qty = safe_int(getattr(row, "quantity", 0))
+        # Attempt to map department if present in the dataframe
+        dep_name = cast(str, getattr(row, "department", "")).strip() if hasattr(row, "department") else ""
+        dep_obj = None
+        if dep_name:
+            dep_obj = session.query(Department).filter(Department.name.ilike(dep_name)).first()
         product = Product(
             name=pname,
             ref=getattr(row, "reference", None),
             category_id=cats[cat_key].id,
+            department_id=getattr(dep_obj, 'id', None),
             supplier="Unknown",
             reorder_threshold=0,
             units_per_package=qty,
@@ -152,6 +178,13 @@ def seed_database() -> None:
     products_df = load_products_frame(TRANSFORMED_XLSX)
     loc_df = load_locations_frame(LOC_XLSX)
     with Session(engine) as session:
+        # Seed departments first (static list)
+        create_departments(session, [
+            "biochemistry",
+            "Hematology",
+            "Immunology",
+            "General",
+        ])
         uoms = create_units(session, products_df)
         cats = create_categories(session, products_df)
         create_products(session, products_df, uoms, cats)

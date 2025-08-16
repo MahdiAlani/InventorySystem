@@ -60,6 +60,8 @@ def init_db() -> None:
         _ensure_column(conn, "products", "email_list", "TEXT")
         # products.packages_only BOOLEAN NOT NULL DEFAULT 0
         _ensure_column(conn, "products", "packages_only", "BOOLEAN NOT NULL DEFAULT 0")
+        # products.department_id INTEGER NULL REFERENCES departments(id) ON DELETE SET NULL
+        _ensure_column(conn, "products", "department_id", "INTEGER REFERENCES departments(id) ON DELETE SET NULL")
         # categories timestamps
         _ensure_column(conn, "categories", "created_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")
         _ensure_column(conn, "categories", "updated_at", "DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP)")

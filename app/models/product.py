@@ -10,6 +10,7 @@ class Product(Base, PKMixin, TimestampMixin):
     name:              Mapped[str]        = mapped_column(String(200), nullable=False)
     ref:               Mapped[str]        = mapped_column(String(100), nullable=False)
     category_id:       Mapped[int]        = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True, nullable=False)
+    department_id:     Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True, nullable=True)
     supplier:          Mapped[str]        = mapped_column(String(100), index=True, nullable=False)
     reorder_threshold: Mapped[int]        = mapped_column(Integer, nullable=False, default=0)
     units_per_package: Mapped[int]        = mapped_column(Integer, nullable=False, default=1)
@@ -28,6 +29,7 @@ class Product(Base, PKMixin, TimestampMixin):
     )
 
     category = relationship("Category", back_populates="products")
+    department = relationship("Department")
     uom      = relationship("UnitOfMeasure", back_populates="products")
     lots     = relationship("Lot", back_populates="product", cascade="all, delete-orphan")
 
