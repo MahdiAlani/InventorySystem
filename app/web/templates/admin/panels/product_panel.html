@@ -87,9 +87,17 @@
           <textarea name="description" rows="3" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">{{ product.description }}</textarea>
         </div>
       </div>
-      <div class="text-right">
+
+      <div class="flex items-center justify-between">
+        <button type="button" 
+                hx-delete="/admin/products/{{ product.id }}"
+                hx-confirm="Are you sure you want to delete product {{ product.name }}? This action cannot be undone."
+                class="px-4 py-2 rounded-md bg-red-600 text-white hover:bg-red-700 text-sm">
+          Delete Product
+        </button>
         <button type="submit" class="px-4 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm">Save</button>
       </div>
+
     </form>
 
     <div class="overflow-x-auto">
