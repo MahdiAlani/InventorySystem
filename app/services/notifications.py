@@ -108,6 +108,9 @@ def notify_low_stock(db: Session, product: Product) -> None:
         return  # Still above threshold
 
     emails = _parse_emails(product.email_list)
+    if not emails and product.department:
+        emails = product.department.email_list
+    
     if not emails:
         return  # No recipients configured
 
