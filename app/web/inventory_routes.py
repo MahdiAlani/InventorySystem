@@ -82,7 +82,7 @@ def check_in_confirm(
                 lot_number=lot_number[i] if lot_number else None,
                 quantity=quantity[i],
                 storage_location_id=storage_location_id[i],
-                temp_on_arrival=temp_on_arrival[i] + "°C" if temp_on_arrival else None,
+                temp_on_arrival=temp_on_arrival[i] if temp_on_arrival else None,
                 expiration_date=exp_date,
             )
         )
@@ -153,7 +153,7 @@ def check_in_print(
                     lot_number=lot_number[i] if lot_number else None,
                     quantity=quantity[i],
                     storage_location_id=storage_location_id[i],
-                    temp_on_arrival=temp_on_arrival[i] + "°C" if temp_on_arrival else None,
+                    temp_on_arrival=temp_on_arrival[i] if temp_on_arrival else None,
                     expiration_date=exp_date,
                 )
             )

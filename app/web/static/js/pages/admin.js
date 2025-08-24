@@ -204,6 +204,20 @@ document.addEventListener('DOMContentLoaded', () => {
       return [barcode, lot, product, location, units, status, exp].some(t => t.includes(q));
     },
   });
+
+  // Handle reprint label button clicks
+  document.addEventListener('click', (e) => {
+    const reprintButton = e.target.closest('button[id^="reprint-package-"]');
+    if (reprintButton) {
+      e.preventDefault(); // Prevent the default button action (form submission)
+      // Extract package ID from the button's ID (e.g., "reprint-package-123")
+      const packageId = reprintButton.id.replace('reprint-package-', '');
+      if (packageId) {
+        const pdfUrl = `/api/packages/${packageId}/label`; // Construct URL with /api prefix
+        window.open(pdfUrl, '_blank', 'noopener noreferrer');
+      }
+    }
+  });
 });
 
 

@@ -28,11 +28,14 @@ document.body.addEventListener('toast', (e) => {
   }
 });
 
-// HTMX already fires a custom 'toast' event from HX-Trigger headers.
-// We only need the 'toast' listener above; no duplicate parsing here.
+// Listen for the custom 'open-package-pdf' event triggered by HX-Trigger
+document.body.addEventListener('open-package-pdf', (e) => {
+  const pdfUrl = e.detail.value; // HX-Trigger sends data in e.detail.value
+  if (pdfUrl) {
+    window.open(pdfUrl, '_blank', 'noopener noreferrer');
+  }
+});
 
-// Global helper: prevent submitting inline edit panels if nothing changed.
-// Expects the form to include a data-initial JSON of name->initialValue pairs.
 window.__preventNoopPanelSubmit = function (evt) {
   const form = evt.target;
   try {
@@ -67,4 +70,4 @@ window.__preventNoopPanelSubmit = function (evt) {
     // If parsing fails, allow submit
   }
   return true;
-};
+}

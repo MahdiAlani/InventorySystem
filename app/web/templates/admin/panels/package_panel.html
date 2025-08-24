@@ -47,7 +47,17 @@
                 class="px-4 py-2 rounded-md bg-red-600 text-white hover:bg-red-700 text-sm">
           Delete Package
         </button>
-        <button type="submit" class="px-4 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm">Save Changes</button>
+        <div class="flex items-center gap-2">
+          <button type="button" id="reprint-package-{{ pkg.id }}"
+            class="inline-flex items-center gap-2 rounded-md bg-[#11485B] px-3 py-2 text-sm font-semibold text-white shadow-sm border border-[#11485B]">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.708"/>
+              <path d="M3 4v4h4"/>
+            </svg>
+            Reprint Label
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-md bg-[#11485B] text-white hover:bg-[#0d3849] text-sm">Save Changes</button>
+        </div>
       </div>
     </form>
   </td>

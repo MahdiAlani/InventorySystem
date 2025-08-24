@@ -50,14 +50,15 @@
     }
     window.cleanupTagifyInputs = cleanupTagifyInputs;
 
-    document.addEventListener('DOMContentLoaded', () => initTagifyEmailInputs());
-    // Re-initialise Tagify after any HTMX content swap/settle.
-    // Use document root to catch content inserted adjacent to the target (e.g., swap: afterend)
-    document.body.addEventListener('htmx:afterSwap', () => {
-      try { initTagifyEmailInputs(); } catch (_) {}
-    });
-    document.body.addEventListener('htmx:afterSettle', () => {
-      try { initTagifyEmailInputs(); } catch (_) {}
+    document.addEventListener('DOMContentLoaded', () => {
+      initTagifyEmailInputs();
+      
+      document.body.addEventListener('htmx:afterSwap', () => {
+        try { initTagifyEmailInputs(); } catch (_) {}
+      });
+      document.body.addEventListener('htmx:afterSettle', () => {
+        try { initTagifyEmailInputs(); } catch (_) {}
+      });
     });
   </script>
 </head>
