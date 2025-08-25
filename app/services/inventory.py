@@ -1,5 +1,5 @@
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from datetime import datetime, timedelta, timezone
 
 from app.schemas.check_in import CheckInBatch
@@ -486,6 +486,12 @@ def list_user_pending_checkouts(db: Session, user_id: int, timeout_minutes: int 
 
     pending: list[Transaction] = (
         db.query(Transaction)
+        .options(
+            joinedload(Transaction.transaction_lines)
+            .joinedload(TransactionLine.package)
+            .joinedload(Package.lot)
+            .joinedload(Lot.product)
+        )
         .filter(
             Transaction.type == TxType.check_out,
             Transaction.status == TransactionStatus.pending,

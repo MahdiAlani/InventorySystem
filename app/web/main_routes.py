@@ -181,7 +181,6 @@ def index(
 
     # Pending check-outs for banner display (per-user)
     pending_txs = list_user_pending_checkouts(db, user.id)
-    banners: list[dict] = []
     for tx in pending_txs:
         created_aware = (
             tx.created_at.replace(tzinfo=_dt.timezone.utc)
@@ -190,13 +189,7 @@ def index(
         )
         elapsed = _dt.datetime.now(_dt.timezone.utc) - created_aware
         minutes_left = max(0, 10 - int(elapsed.total_seconds() // 60))
-        banners.append(
-            {
-                "id": tx.id,
-                "created_at": created_aware,
-                "minutes_left": minutes_left,
-            }
-        )
+        tx.minutes_left = minutes_left # Add minutes_left directly to the Transaction object
 
     return templates.TemplateResponse(
         "index.html",
@@ -206,7 +199,7 @@ def index(
             data=data,
             sort_field=sort_field,
             sort_dir=sort_dir,
-            pending_tx=banners
+            pending=pending_txs, # Pass the raw Transaction objects
         ),
     )
 
