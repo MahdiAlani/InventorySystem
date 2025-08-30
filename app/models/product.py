@@ -18,6 +18,7 @@ class Product(Base, PKMixin, TimestampMixin):
     storage_temp:      Mapped[str]        = mapped_column(String(40), nullable=False)
     description:       Mapped[str | None] = mapped_column(Text, nullable=False)
     price:             Mapped[float]      = mapped_column(Float, nullable=False, default=0)
+    product_stability: Mapped[int | None] = mapped_column(Integer)
     # If true, this product is handled strictly as whole packages for operations
     packages_only:     Mapped[bool]       = mapped_column(Boolean, nullable=False, default=False)
     # Comma-separated list of email addresses to notify when lots for this product expire

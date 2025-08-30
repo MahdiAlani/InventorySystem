@@ -1221,6 +1221,7 @@ def product_update(
     storage_temp: str = Form(...),
     description: str | None = Form(None),
     price: float = Form(0.0),
+    product_stability: int = Form(...),
     packages_only: str | None = Form(None),
     department_id: Optional[str] = Form(None),
 ):
@@ -1239,6 +1240,7 @@ def product_update(
             product.units_per_package != units_per_package or
             (product.description or "") != (description or "") or
             (product.price or 0.0) != (float(price) if price is not None else 0.0) or
+            product.product_stability != product_stability or
             (product.packages_only or False) != bool(packages_only) or
             product.department_id != dept_id
         )
@@ -1256,6 +1258,7 @@ def product_update(
             units_per_package=units_per_package,
             description=description,
             price=float(price) if price is not None else None,
+            product_stability=product_stability,
             packages_only=bool(packages_only),
             department_id=dept_id,
         )
