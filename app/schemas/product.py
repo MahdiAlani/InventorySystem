@@ -27,7 +27,9 @@ class ProductUpdate(BaseModel):
     name:              Optional[str] = Field(None, min_length=1)
     category_id:       Optional[int] = None
     department_id:     Optional[int] = None
+    supplier:          Optional[str] = None
     reorder_threshold: Optional[int] = None
+    units_per_package: Optional[int] = None
     uom_id:            Optional[int] = None
     storage_temp:      Optional[str] = Field(None, min_length=1)
     description:       Optional[str] = None

@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Request, Depends, Form, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.responses import StreamingResponse
+from reportlab.lib import units
 from sqlalchemy.orm import Session
 from typing import Optional
 
@@ -1234,6 +1235,8 @@ def product_update(
             product.reorder_threshold != reorder_threshold or
             product.uom_id != uom_id or
             product.storage_temp != storage_temp or
+            product.supplier != supplier or
+            product.units_per_package != units_per_package or
             (product.description or "") != (description or "") or
             (product.price or 0.0) != (float(price) if price is not None else 0.0) or
             (product.packages_only or False) != bool(packages_only) or
@@ -1249,6 +1252,8 @@ def product_update(
             reorder_threshold=reorder_threshold,
             uom_id=uom_id,
             storage_temp=storage_temp,
+            supplier=supplier,
+            units_per_package=units_per_package,
             description=description,
             price=float(price) if price is not None else None,
             packages_only=bool(packages_only),
