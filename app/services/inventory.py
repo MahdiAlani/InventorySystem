@@ -105,7 +105,7 @@ def list_stock_by_category(db: Session) -> list[dict]:
                 or 0
             )
 
-            # expiring soon flag (within 30 days)
+            # expiry flags
             expiries = (
                 db.query(Package.expiration_date)
                 .join(Lot, Package.lot_id == Lot.id)
@@ -117,9 +117,13 @@ def list_stock_by_category(db: Session) -> list[dict]:
             )
             dates = [d[0] for d in expiries if d[0] is not None]
             soon = False
+            any_expired = False
             if dates:
+                today = date.today()
                 earliest = min(dates)
-                delta = earliest - date.today()
+                # Determine if any expired
+                any_expired = any(dt < today for dt in dates)
+                delta = earliest - today
                 soon = 0 < delta.days <= 30
 
             group_products.append(
@@ -130,6 +134,7 @@ def list_stock_by_category(db: Session) -> list[dict]:
                     "reorder_threshold": prod.reorder_threshold,
                     "unopened": unopened_count,
                     "expiring": soon,
+                    "expired": any_expired,
                 }
             )
 
@@ -521,3 +526,47 @@ def cancel_pending_checkout(db: Session, user: User, checkout_id: int):
     db.commit()
     db.refresh(tx)
     return tx
+
+# -------------------------------------------------
+# Expiry banner helpers
+# -------------------------------------------------
+
+def get_expiry_counts(db: Session, days: int = 30) -> dict:
+    """Return counts for expired and expiring (within *days*) packages.
+
+    Only considers packages that are in stock (status==stock) with units_remaining>0 and
+    have a non-null expiration_date.
+    Returns dict: {"expired": int, "expiring": int}
+    """
+    from datetime import date, timedelta
+    today = date.today()
+    horizon = today + timedelta(days=days)
+
+    # Expired: expiration_date < today
+    expired_q = (
+        db.query(func.count(Package.id))
+        .join(Lot, Package.lot_id == Lot.id)
+        .filter(
+            Package.status == PackageStatus.stock,
+            Package.units_remaining > 0,
+            Package.expiration_date.isnot(None),
+            Package.expiration_date < today,
+        )
+    )
+    expired = expired_q.scalar() or 0
+
+    # Expiring: today <= expiration_date <= horizon
+    expiring_q = (
+        db.query(func.count(Package.id))
+        .join(Lot, Package.lot_id == Lot.id)
+        .filter(
+            Package.status == PackageStatus.stock,
+            Package.units_remaining > 0,
+            Package.expiration_date.isnot(None),
+            Package.expiration_date >= today,
+            Package.expiration_date <= horizon,
+        )
+    )
+    expiring = expiring_q.scalar() or 0
+
+    return {"expired": expired, "expiring": expiring}

@@ -29,7 +29,7 @@
           <tr id="{{ row_id }}" class="border-t last:border-b">
             <td class="px-3 py-2">{{ r.barcode }}</td>
             <td class="px-3 py-2">{{ r.lot_serial }}</td>
-            <td class="px-3 py-2">{{ r.expiration }}</td>
+            <td class="px-3 py-2 {% if r.expired %}text-red-600 font-semibold{% elif r.expiring %}text-yellow-600 font-semibold{% endif %}">{{ r.expiration }}</td>
             <td class="px-3 py-2">{{ r.location }}</td>
             <td class="px-3 py-2 text-right">{{ r.units_remaining }}</td>
             {% if is_admin %}

@@ -10,8 +10,14 @@ function applyFilters() {
     const name = tr.dataset.name || '';
     const low = tr.dataset.low === '1';
     const expiring = tr.dataset.expiring === '1';
+    const expired = tr.dataset.expired === '1';
     const matchText = !q || name.includes(q);
-    const matchFilter = mode === 'all' || (mode === 'low' && low) || (mode === 'expiring' && expiring);
+    const matchFilter = (
+      mode === 'all' ||
+      (mode === 'low' && low) ||
+      (mode === 'expiring' && expiring) ||
+      (mode === 'expired' && expired)
+    );
     tr.style.display = (matchText && matchFilter) ? '' : 'none';
 
     // Hide panel if parent hidden

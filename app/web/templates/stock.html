@@ -14,6 +14,7 @@
           <option value="all">All</option>
           <option value="low">Low stock</option>
           <option value="expiring">Expiring soon</option>
+          <option value="expired">Expired</option>
         </select>
       </div>
       {% if is_admin %}
@@ -45,7 +46,7 @@
               </thead>
               <tbody>
                 {% for prod in p.products %}
-                <tr id="product-{{ prod.id }}" class="border-t last:border-b" data-name="{{ prod.name | lower }}" data-low="{{ 1 if prod.unopened <= prod.reorder_threshold else 0 }}" data-expiring="{{ 1 if prod.expiring else 0 }}">
+                <tr id="product-{{ prod.id }}" class="border-t last:border-b" data-name="{{ prod.name | lower }}" data-low="{{ 1 if prod.unopened <= prod.reorder_threshold else 0 }}" data-expiring="{{ 1 if prod.expiring else 0 }}" data-expired="{{ 1 if prod.expired else 0 }}">
                   <td class="px-4 py-2">{{ prod.name }} <span class="text-gray-500">({{ prod.ref }})</span></td>
                   <td class="px-4 py-2 text-right {% if prod.unopened <= prod.reorder_threshold %}text-red-600 font-semibold{% endif %}">{{ prod.unopened }}</td>
                   <td class="px-4 py-2 text-right">{{ prod.reorder_threshold }}</td>

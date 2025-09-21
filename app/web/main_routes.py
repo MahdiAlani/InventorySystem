@@ -19,7 +19,7 @@ from app.models.storage_location import StorageLocation
 from app.services.product import get_product
 from app.services.transactions import get_transaction as get_transaction_service
 from app.services.users import list_users as list_users_service
-from app.services.inventory import list_user_pending_checkouts, list_product_stock, list_stock_by_category
+from app.services.inventory import list_user_pending_checkouts, list_product_stock, list_stock_by_category, get_expiry_counts
 from sqlalchemy import or_
 from app.web.utils import templates, get_base_template_context
 
@@ -246,6 +246,39 @@ def stock_page(
     )
 
 
+@router.get("/banners", response_class=HTMLResponse)
+def global_banners(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Return combined banners snippet (pending checkouts + expiry warnings).
+
+    Loaded via HTMX from base layout so it appears on all authenticated pages.
+    """
+    pending_txs = list_user_pending_checkouts(db, user.id)
+    import datetime as _dt
+    for tx in pending_txs:
+        created_aware = (
+            tx.created_at.replace(tzinfo=_dt.timezone.utc)
+            if tx.created_at.tzinfo is None
+            else tx.created_at
+        )
+        elapsed = _dt.datetime.now(_dt.timezone.utc) - created_aware
+        minutes_left = max(0, 10 - int(elapsed.total_seconds() // 60))
+        tx.minutes_left = minutes_left
+
+    expiry_counts = get_expiry_counts(db)
+
+    ctx = get_base_template_context(
+        user,
+        request=request,
+        pending=pending_txs,
+        expiry=expiry_counts,
+    )
+    return templates.TemplateResponse("components/banners.html", ctx)
+
+
 
 
 
@@ -348,15 +381,27 @@ def stock_product_packages_panel(
 
     rows: list[dict] = []
     for pkg in packages:
+        # Determine expiry flags for each package (independent of status filtering here)
+        exp_str = pkg.expiration_date.isoformat() if pkg.expiration_date else ""
+        if pkg.expiration_date:
+            from datetime import date
+            delta_days = (pkg.expiration_date - date.today()).days
+            expired_flag = delta_days < 0
+            expiring_flag = 0 <= delta_days <= 30 and not expired_flag
+        else:
+            expired_flag = False
+            expiring_flag = False
         rows.append(
             {
                 "id": pkg.id,
                 "barcode": pkg.barcode,
                 "lot_serial": pkg.lot.serial,
-                "expiration": pkg.expiration_date.isoformat() if pkg.expiration_date else "",
+                "expiration": exp_str,
                 "location": pkg.storage_location.name,
                 "location_id": pkg.storage_location_id,
                 "units_remaining": pkg.units_remaining,
+                "expired": expired_flag,
+                "expiring": expiring_flag,
             }
         )
 

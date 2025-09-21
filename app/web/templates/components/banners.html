@@ -1,0 +1,58 @@
+{% set show_expiry = expiry and (expiry.expired > 0 or expiry.expiring > 0) %}
+{% if (pending and pending|length > 0) or show_expiry %}
+<section id="global-banners" class="space-y-2">
+  {# Expiry banner first (higher severity) #}
+  {% if show_expiry %}
+  <div id="expiry-banner" class="flex flex-wrap items-start justify-between gap-4 p-4 rounded-md border border-red-300 bg-red-50 relative" hx-preserve>
+    <div class="space-y-1 text-sm text-red-800 max-w-3xl">
+      <p class="font-semibold">Expired / Expiring Stock</p>
+      <p>
+        {{ expiry.expired }} package{{ 's' if expiry.expired != 1 else '' }} expired.
+        {% if expiry.expiring > 0 %} {{ expiry.expiring }} package{{ 's' if expiry.expiring != 1 else '' }} expiring within 30 days.{% endif %}
+        Remove expired materials immediately.
+      </p>
+    </div>
+    <div class="flex items-center gap-3">
+      <a href="/stock" class="text-sm font-medium text-blue-700 hover:underline">View Stock</a>
+      <button type="button" class="text-sm font-medium text-red-600 hover:underline" onclick="this.closest('#expiry-banner').remove();localStorage.setItem('dismiss_expiry_banner', Date.now().toString());">Dismiss</button>
+    </div>
+  </div>
+  {% endif %}
+
+  {# Pending checkout banners (reuse markup style from index) #}
+  {% for tx in pending %}
+  <div class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-md border border-yellow-300 bg-yellow-50" hx-preserve>
+    <p class="text-sm text-yellow-800">
+      {% with product_names = [] %}
+      {% for line in tx.transaction_lines %}
+        {% if line.package and line.package.lot and line.package.lot.product %}
+          {% set _ = product_names.append(line.package.lot.product.name) %}
+        {% endif %}
+      {% endfor %}
+      Check-out: {{ product_names[:3] | join(', ') }}{% if product_names|length > 3 %} and {{ product_names|length - 3 }} more{% endif %}
+      will expire in {{ tx.minutes_left }} minute{{ 's' if tx.minutes_left != 1 else '' }}.
+      {% endwith %}
+    </p>
+    <div class="flex gap-3">
+      <a href="/check-out/pick?checkout_id={{ tx.id }}" class="text-sm font-medium text-blue-600 hover:underline">Resume</a>
+      <a hx-get="/check-out/cancel?checkout_id={{ tx.id }}" hx-target="closest div" hx-swap="outerHTML" class="text-sm font-medium text-red-600 hover:underline">Cancel</a>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+<script>
+(function(){
+  // Auto-hide expiry banner if previously dismissed within this session (e.g., 8 hours)
+  const key = 'dismiss_expiry_banner';
+  const ttlMs = 8 * 60 * 60 * 1000; // 8h
+  const ts = localStorage.getItem(key);
+  if (ts) {
+    const then = parseInt(ts, 10);
+    if (!isNaN(then) && Date.now() - then < ttlMs) {
+      const el = document.getElementById('expiry-banner');
+      if (el) el.remove();
+    }
+  }
+})();
+</script>
