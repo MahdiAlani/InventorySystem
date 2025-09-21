@@ -4,7 +4,54 @@
 {% block content %}
 <div class="py-10">
   <div class="mx-auto max-w-7xl px-6 space-y-8">
-    <h1 class="text-2xl font-semibold">Stock</h1>
+    <div class="flex flex-col gap-2">
+      <h1 class="text-2xl font-semibold">Stock</h1>
+      {% if stability_items and stability_items|length > 0 %}
+      <div id="in-use" class="bg-white shadow rounded-lg border border-yellow-300 p-4 space-y-4">
+        <div>
+          <h2 class="text-lg font-semibold mb-1">In-Use / Stability Tracking</h2>
+          <p class="text-sm text-gray-600">Items withdrawn and within (or past) onboard stability window. Clear them once removed from circulation.</p>
+        </div>
+        <div id="stability-table" class="overflow-x-auto">
+          <table class="min-w-full text-sm text-left">
+            <thead class="bg-gray-50 text-gray-600 uppercase tracking-wider text-xs">
+              <tr>
+                <th class="px-4 py-2">Product</th>
+                <th class="px-4 py-2">Barcode</th>
+                <th class="px-4 py-2">Expires At</th>
+                <th class="px-4 py-2">State</th>
+                <th class="px-4 py-2 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in stability_items %}
+              {% set row_state_classes = 'bg-red-50' if item.expired else ('bg-yellow-50' if item.expiring_today else '') %}
+              <tr id="stab-{{ item.id }}" class="border-t last:border-b {{ row_state_classes }}">
+                <td class="px-4 py-2 font-medium text-gray-800">{{ item.product_name }}</td>
+                <td class="px-4 py-2 text-gray-700">{{ item.barcode }}</td>
+                <td class="px-4 py-2 {% if item.expired %}text-red-700 font-semibold{% elif item.expiring_today %}text-yellow-700 font-semibold{% endif %}">
+                  {{ item.expires_at.strftime('%Y-%m-%d %H:%M') if item.expires_at else '' }} UTC
+                </td>
+                <td class="px-4 py-2">
+                  {% if item.expired %}
+                    <span class="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-700">Expired</span>
+                  {% elif item.expiring_today %}
+                    <span class="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-700">Today</span>
+                  {% else %}
+                    <span class="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-full bg-green-100 text-green-700">Active</span>
+                  {% endif %}
+                </td>
+                <td class="px-4 py-2 text-right">
+                  <button hx-post="/stock/stability/{{ item.id }}/clear" hx-target="#stab-{{ item.id }}" hx-swap="outerHTML" class="px-3 py-1 text-xs rounded-md bg-[#11485B] text-white hover:bg-[#0d3849]">Clear</button>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+    </div>
 
     <!-- Controls -->
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mt-6">

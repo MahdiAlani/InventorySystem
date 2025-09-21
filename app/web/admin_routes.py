@@ -114,6 +114,7 @@ def admin_page(
         user_lookup[u.id] = full if full else u.email
     
     context = get_base_template_context(user, request=request)
+    from datetime import date as _date
     context.update({
         "users": users,
         "products": products,
@@ -124,6 +125,7 @@ def admin_page(
         "packages": packages,
         "user_lookup": user_lookup,
         "user_roles": [role.value for role in UserRole],
+        "today": _date.today(),
     })
     
     return templates.TemplateResponse("admin.html", context)

@@ -357,13 +357,16 @@ def prepare_checkout(
             picked_packages.append((pkg, take_units))
 
             # Add a TransactionLine for this package
-            db.add(
-                TransactionLine(
-                    transaction=checkout_tx,
-                    package=pkg,
-                    quantity_change=1 if getattr(product, "packages_only", False) else take_units,
-                )
+            line = TransactionLine(
+                transaction=checkout_tx,
+                package=pkg,
+                quantity_change=1 if getattr(product, "packages_only", False) else take_units,
             )
+            # If product has a stability window, assign per withdrawal units
+            if product.product_stability:
+                # stability measured in whole days from now
+                line.stability_expires_at = datetime.utcnow() + timedelta(days=product.product_stability)
+            db.add(line)
 
         if qty_needed > 0:
             raise ValueError(
@@ -531,8 +534,8 @@ def cancel_pending_checkout(db: Session, user: User, checkout_id: int):
 # Expiry banner helpers
 # -------------------------------------------------
 
-def get_expiry_counts(db: Session, days: int = 30) -> dict:
-    """Return counts for expired and expiring (within *days*) packages.
+def get_expiry_counts(db: Session, days: int = 7) -> dict:
+    """Return counts for expired and expiring (within *days*, default 7) packages.
 
     Only considers packages that are in stock (status==stock) with units_remaining>0 and
     have a non-null expiration_date.
@@ -570,3 +573,106 @@ def get_expiry_counts(db: Session, days: int = 30) -> dict:
     expiring = expiring_q.scalar() or 0
 
     return {"expired": expired, "expiring": expiring}
+
+
+# -------------------------------------------------
+# Stability (per withdrawal unit) helpers
+# -------------------------------------------------
+
+def get_stability_counts(db: Session) -> dict:
+    """Return counts of stability-expiring-today and stability-expired lines.
+
+    Logic: consider only check_out transaction lines whose stability window was set.
+    - expiring_today: date portion of stability_expires_at == today
+    - stability_expired: stability_expires_at < now (already past)
+    We do not double-count: if already expired it is only in expired.
+    """
+    from datetime import datetime, date
+    now = datetime.utcnow()
+    today = date.today()
+
+    from sqlalchemy.exc import OperationalError
+    try:
+        q = (
+            db.query(TransactionLine.stability_expires_at)
+            .join(Transaction, TransactionLine.transaction_id == Transaction.id)
+            .filter(
+                Transaction.type == TxType.check_out,
+                TransactionLine.stability_expires_at.isnot(None),
+                # Exclude items user has cleared from circulation
+                getattr(TransactionLine, "stability_cleared_at", None).is_(None) if hasattr(TransactionLine, "stability_cleared_at") else True,
+            )
+        )
+
+        expiring_today = 0
+        expired = 0
+        for (stability_expires_at,) in q.all():
+            if not stability_expires_at:
+                continue
+            if stability_expires_at < now:
+                if stability_expires_at.date() == today:
+                    expired += 1
+                else:
+                    expired += 1
+            elif stability_expires_at.date() == today:
+                expiring_today += 1
+        return {"stability_expiring_today": expiring_today, "stability_expired": expired}
+    except OperationalError:
+        # Column probably not migrated yet; fail soft so app still renders.
+        return {"stability_expiring_today": 0, "stability_expired": 0}
+
+
+def list_active_stability_items(db: Session) -> list[dict]:
+    """Return lines with stability window active or expired but not cleared.
+
+    Each dict: id, product_name, barcode, expires_at, expired(bool), expiring_today(bool), age_minutes.
+    """
+    from datetime import datetime, date
+    now = datetime.utcnow()
+    today = date.today()
+    from sqlalchemy.exc import OperationalError
+    items: list[dict] = []
+    try:
+        q = (
+            db.query(TransactionLine)
+            .join(Transaction, TransactionLine.transaction_id == Transaction.id)
+            .join(Package, TransactionLine.package_id == Package.id)
+            .join(Lot, Package.lot_id == Lot.id)
+            .join(Product, Lot.product_id == Product.id)
+            .filter(Transaction.type == TxType.check_out)
+            .filter(TransactionLine.stability_expires_at.isnot(None))
+            .filter(TransactionLine.stability_cleared_at.is_(None))
+        )
+        for line in q.all():
+            exp = line.stability_expires_at
+            expired = exp < now if exp else False
+            expiring_today = (not expired) and exp.date() == today if exp else False
+            age_minutes = int((now - line.created_at).total_seconds() // 60) if line.created_at else 0
+            items.append({
+                "id": line.id,
+                "product_name": line.package.lot.product.name if line.package and line.package.lot and line.package.lot.product else "",
+                "barcode": line.package.barcode if line.package else "",
+                "expires_at": exp,
+                "expired": expired,
+                "expiring_today": expiring_today,
+                "age_minutes": age_minutes,
+            })
+    except OperationalError:
+        # Column not yet migrated; return empty to avoid breaking stock page
+        return []
+    # Sort: expired first, then expiring today, then by nearest expiry
+    items.sort(key=lambda r: (not r["expired"], not r["expiring_today"], r["expires_at"]))
+    return items
+
+
+def clear_stability_item(db: Session, line_id: int):
+    from datetime import datetime as _dt
+    line = db.get(TransactionLine, line_id)
+    if not line or not line.stability_expires_at:
+        raise ValueError("Stability item not found")
+    if line.stability_cleared_at:
+        return line
+    line.stability_cleared_at = _dt.utcnow()
+    db.commit()
+    db.refresh(line)
+    return line

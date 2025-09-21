@@ -1,5 +1,6 @@
 {% set show_expiry = expiry and (expiry.expired > 0 or expiry.expiring > 0) %}
-{% if (pending and pending|length > 0) or show_expiry %}
+{% set show_stability = stability and (stability.stability_expiring_today > 0 or stability.stability_expired > 0) %}
+{% if (pending and pending|length > 0) or show_expiry or show_stability %}
 <section id="global-banners" class="space-y-2">
   {# Expiry banner first (higher severity) #}
   {% if show_expiry %}
@@ -15,6 +16,31 @@
     <div class="flex items-center gap-3">
       <a href="/stock" class="text-sm font-medium text-blue-700 hover:underline">View Stock</a>
       <button type="button" class="text-sm font-medium text-red-600 hover:underline" onclick="this.closest('#expiry-banner').remove();localStorage.setItem('dismiss_expiry_banner', Date.now().toString());">Dismiss</button>
+    </div>
+  </div>
+  {% endif %}
+
+  {# Stability banner (separate from expiry) #}
+  {% if show_stability %}
+  {# Choose color: red if any expired, else yellow if only expiring today #}
+  {% set _stab_has_expired = stability.stability_expired > 0 %}
+  {% set _stab_has_expiring = stability.stability_expiring_today > 0 %}
+  {% set _stab_color = 'red' if _stab_has_expired else 'yellow' %}
+  <div id="stability-banner" class="flex flex-wrap items-start justify-between gap-4 p-4 rounded-md border border-{{ _stab_color }}-300 bg-{{ _stab_color }}-50 relative" hx-preserve>
+    <div class="space-y-1 text-sm text-{{ _stab_color }}-800 max-w-3xl">
+      <p class="font-semibold">In Use Items</p>
+      <p>
+        {% if stability.stability_expiring_today > 0 %}
+          {{ stability.stability_expiring_today }} In use item{{ 's' if stability.stability_expiring_today != 1 else '' }} expiring by today.
+        {% endif %}
+        {% if stability.stability_expired > 0 %}
+          {{ stability.stability_expired }} item{{ 's' if stability.stability_expired != 1 else '' }} has expired. Please remove it from use.
+        {% endif %}
+      </p>
+    </div>
+    <div class="flex items-center gap-3">
+  <a href="/stock#in-use" class="text-sm font-medium text-blue-700 hover:underline">Review</a>
+  <button type="button" class="text-sm font-medium text-{{ _stab_color }}-600 hover:underline" onclick="this.closest('#stability-banner').remove();localStorage.setItem('dismiss_stability_banner', Date.now().toString());">Dismiss</button>
     </div>
   </div>
   {% endif %}

@@ -19,7 +19,7 @@ from app.models.storage_location import StorageLocation
 from app.services.product import get_product
 from app.services.transactions import get_transaction as get_transaction_service
 from app.services.users import list_users as list_users_service
-from app.services.inventory import list_user_pending_checkouts, list_product_stock, list_stock_by_category, get_expiry_counts
+from app.services.inventory import list_user_pending_checkouts, list_product_stock, list_stock_by_category, get_expiry_counts, get_stability_counts, list_active_stability_items, clear_stability_item
 from sqlalchemy import or_
 from app.web.utils import templates, get_base_template_context
 
@@ -235,13 +235,15 @@ def stock_page(
 ):
     """Stock overview page."""
     prod_rows = list_stock_by_category(db)
+    stability_items = list_active_stability_items(db)
 
     return templates.TemplateResponse(
         "stock.html",
         get_base_template_context(
             user,
             request=request,
-            products=prod_rows
+            products=prod_rows,
+            stability_items=stability_items
         ),
     )
 
@@ -252,10 +254,7 @@ def global_banners(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Return combined banners snippet (pending checkouts + expiry warnings).
-
-    Loaded via HTMX from base layout so it appears on all authenticated pages.
-    """
+    """Return combined banners snippet (pending checkouts + expiry + stability warnings)."""
     pending_txs = list_user_pending_checkouts(db, user.id)
     import datetime as _dt
     for tx in pending_txs:
@@ -268,13 +267,15 @@ def global_banners(
         minutes_left = max(0, 10 - int(elapsed.total_seconds() // 60))
         tx.minutes_left = minutes_left
 
-    expiry_counts = get_expiry_counts(db)
+    expiry_counts = get_expiry_counts(db, days=7)
+    stability_counts = get_stability_counts(db)
 
     ctx = get_base_template_context(
         user,
         request=request,
         pending=pending_txs,
         expiry=expiry_counts,
+        stability=stability_counts,
     )
     return templates.TemplateResponse("components/banners.html", ctx)
 
@@ -358,7 +359,7 @@ def stock_product_packages_panel(
             joinedload(Package.lot),
             joinedload(Package.storage_location),
         )
-        .filter(Lot.product_id == product.id)
+        .filter(Lot.product_id == product.id, Package.status == PackageStatus.stock)
     )
 
     if q:
@@ -460,3 +461,59 @@ def update_stock_package_row(
         "toast": {"message": "Package updated", "success": True, "redirect": "/stock"}
     })
     return resp
+
+
+@router.delete("/stock/packages/{package_id}", response_class=HTMLResponse)
+def remove_expired_package(
+    request: Request,
+    package_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Allow any authenticated user to remove (expire) an expired package from stock view.
+
+    Logic: if package has expiration_date in past (or status already expired), mark status=expired and set units_remaining=0.
+    Returns an empty response with HX-Trigger to refresh stock page.
+    We do not hard-delete to preserve transaction history.
+    """
+    pkg: Package | None = db.get(Package, package_id)
+    if not pkg:
+        return HTMLResponse("Not found", status_code=404)
+    from datetime import date
+    today = date.today()
+    # Only allow if truly expired by date or already expired status
+    if not (pkg.expiration_date and pkg.expiration_date < today) and pkg.status != PackageStatus.expired:
+        return HTMLResponse("Package not expired", status_code=400)
+    # Mark expired + zero remaining
+    pkg.status = PackageStatus.expired
+    pkg.units_remaining = 0
+    db.commit()
+    import json
+    resp = HTMLResponse("")
+    # Trigger toast + refresh entire /stock page so product counts update
+    resp.headers["HX-Trigger"] = json.dumps({
+        "toast": {"message": f"Package {pkg.barcode} removed", "success": True},
+        "refresh-banners": True
+    })
+    return resp
+
+
+@router.post("/stock/stability/{line_id}/clear", response_class=HTMLResponse)
+def clear_stability_line(
+    request: Request,
+    line_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Mark a stability-tracked withdrawal as cleared from circulation."""
+    try:
+        clear_stability_item(db, line_id)
+        import json
+        resp = HTMLResponse("")
+        resp.headers["HX-Trigger"] = json.dumps({
+            "toast": {"message": "Item cleared", "success": True, "redirect": "/stock#in-use"},
+            "refresh-banners": True
+        })
+        return resp
+    except Exception as e:
+        return HTMLResponse(str(e), status_code=400)
