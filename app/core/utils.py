@@ -1,35 +1,45 @@
-# import win32print
-import sys
-import os
-import smtplib
-from typing import cast
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-
-from app.models.transaction_line import TransactionLine
+# pip install msal requests
+import os, msal, requests
 from app.models.package import Package
 from app.models.lot import Lot
+from app.models.transaction_line import TransactionLine
 from app.models.product import Product
-from email.message import EmailMessage
 
-def send_email(to_addrs, subject, body):
-    from_email = os.getenv("SMTP_EMAIL")
-    from_password = os.getenv("SMTP_PASSWORD")
 
-    if not all([from_email, from_password]):
-        raise RuntimeError("Missing SMTP configuration in env variables")
-    
-    from_email = cast(str, from_email)
-    from_password = cast(str, from_password)
+TENANT = os.getenv("AZURE_TENANT_ID")
+CLIENT = os.getenv("AZURE_CLIENT_ID")
+SECRET = os.getenv("AZURE_CLIENT_SECRET")
+SENDER = os.getenv("SMTP_EMAIL")  # the mailbox to send as
 
-    server = smtplib.SMTP("smtp-mail.outlook.com", 587)
-    server.starttls()
-    server.login(from_email, from_password)
+def send_email(to_addrs: list[str], subject: str, body: str):
+    if not all([TENANT, CLIENT, SECRET, SENDER]):
+        raise RuntimeError("Missing AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, or SMTP_EMAIL")
 
-    # Build the message
-    content = f"Subject: {subject}\n\n{body}"
-    server.sendmail(from_email, to_addrs, content)
+    app = msal.ConfidentialClientApplication(
+        CLIENT, authority=f"https://login.microsoftonline.com/{TENANT}",
+        client_credential=SECRET
+    )
+    token = app.acquire_token_for_client(["https://graph.microsoft.com/.default"])
+    if "access_token" not in token:
+        raise RuntimeError(f"Auth failed: {token}")
 
-    print(f"Sent email to {to_addrs}.")
+    msg = {
+        "message": {
+            "subject": subject,
+            "body": {"contentType": "Text", "content": body},
+            "from": {"emailAddress": {"address": SENDER}},
+            "toRecipients": [{"emailAddress": {"address": a}} for a in to_addrs],
+        },
+        "saveToSentItems": True,
+    }
+    r = requests.post(
+        f"https://graph.microsoft.com/v1.0/users/{SENDER}/sendMail",
+        headers={"Authorization": "Bearer " + token["access_token"]},
+        json=msg, timeout=30
+    )
+    if r.status_code != 202:
+        raise RuntimeError(f"Graph send failed: {r.status_code} {r.text}")
+
 
 PRINTER_NAME = r"ZDesigner ZD220-203dpi ZPL"
 LABEL_WIDTH_DOTS  = 406   # 51 mm × 8 dots/mm

@@ -151,16 +151,58 @@ def _csv_response(filename: str, headers: list[str], rows: list[list[str]]):
 
 
 @router.get("/admin/export/users.csv")
-def export_users_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+def export_users_csv(
+    db: Session = Depends(get_db), 
+    user: User = Depends(get_current_user), 
+    _: None = Depends(require_admin),
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    from datetime import datetime
     users = list_users_service(db)
+    
+    # Filter by date range if provided
+    if start_date or end_date:
+        filtered_users = []
+        for u in users:
+            created_date = u.created_at.date() if u.created_at else None
+            if created_date:
+                if start_date and created_date < datetime.fromisoformat(start_date).date():
+                    continue
+                if end_date and created_date > datetime.fromisoformat(end_date).date():
+                    continue
+            filtered_users.append(u)
+        users = filtered_users
+    
     headers = ["id", "email", "first_name", "last_name", "role", "created_at", "updated_at"]
     rows = [[str(u.id), u.email, u.first_name, u.last_name, u.role, u.created_at.isoformat(), u.updated_at.isoformat()] for u in users]
     return _csv_response("users.csv", headers, rows)
 
 
 @router.get("/admin/export/products.csv")
-def export_products_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+def export_products_csv(
+    db: Session = Depends(get_db), 
+    user: User = Depends(get_current_user), 
+    _: None = Depends(require_admin),
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    from datetime import datetime
     products = list_products_service(db=db)
+    
+    # Filter by date range if provided
+    if start_date or end_date:
+        filtered_products = []
+        for p in products:
+            created_date = p.created_at.date() if p.created_at else None
+            if created_date:
+                if start_date and created_date < datetime.fromisoformat(start_date).date():
+                    continue
+                if end_date and created_date > datetime.fromisoformat(end_date).date():
+                    continue
+            filtered_products.append(p)
+        products = filtered_products
+    
     headers = [
         "id", "name", "ref", "supplier", "reorder_threshold", "units_per_package",
         "category_id", "category_name", "department_id", "department_name", "uom_id", "uom_label", "storage_temp",
@@ -194,8 +236,30 @@ def export_products_csv(db: Session = Depends(get_db), user: User = Depends(get_
 
 
 @router.get("/admin/export/categories.csv")
-def export_categories_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+def export_categories_csv(
+    db: Session = Depends(get_db), 
+    user: User = Depends(get_current_user), 
+    _: None = Depends(require_admin),
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    from datetime import datetime
     categories = list_categories_service(db)
+    
+    # Filter by date range if provided
+    if start_date or end_date:
+        filtered_categories = []
+        for c in categories:
+            created_date = getattr(c, "created_at", None)
+            if created_date:
+                created_date = created_date.date()
+                if start_date and created_date < datetime.fromisoformat(start_date).date():
+                    continue
+                if end_date and created_date > datetime.fromisoformat(end_date).date():
+                    continue
+            filtered_categories.append(c)
+        categories = filtered_categories
+    
     headers = ["id", "name", "created_at", "updated_at"]
     rows: list[list[str]] = []
     for c in categories:
@@ -211,8 +275,30 @@ def export_categories_csv(db: Session = Depends(get_db), user: User = Depends(ge
 
 
 @router.get("/admin/export/departments.csv")
-def export_departments_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+def export_departments_csv(
+    db: Session = Depends(get_db), 
+    user: User = Depends(get_current_user), 
+    _: None = Depends(require_admin),
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    from datetime import datetime
     deps = list_departments_service(db)
+    
+    # Filter by date range if provided
+    if start_date or end_date:
+        filtered_deps = []
+        for d in deps:
+            created_date = getattr(d, "created_at", None)
+            if created_date:
+                created_date = created_date.date()
+                if start_date and created_date < datetime.fromisoformat(start_date).date():
+                    continue
+                if end_date and created_date > datetime.fromisoformat(end_date).date():
+                    continue
+            filtered_deps.append(d)
+        deps = filtered_deps
+    
     headers = ["id", "name", "email_list", "created_at", "updated_at"]
     rows: list[list[str]] = []
     for d in deps:
@@ -229,8 +315,30 @@ def export_departments_csv(db: Session = Depends(get_db), user: User = Depends(g
 
 
 @router.get("/admin/export/locations.csv")
-def export_locations_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+def export_locations_csv(
+    db: Session = Depends(get_db), 
+    user: User = Depends(get_current_user), 
+    _: None = Depends(require_admin),
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    from datetime import datetime
     locations = list_locations_service(db=db)
+    
+    # Filter by date range if provided
+    if start_date or end_date:
+        filtered_locations = []
+        for l in locations:
+            created_date = getattr(l, "created_at", None)
+            if created_date:
+                created_date = created_date.date()
+                if start_date and created_date < datetime.fromisoformat(start_date).date():
+                    continue
+                if end_date and created_date > datetime.fromisoformat(end_date).date():
+                    continue
+            filtered_locations.append(l)
+        locations = filtered_locations
+    
     headers = ["id", "name", "description", "created_at", "updated_at"]
     rows: list[list[str]] = []
     for l in locations:
@@ -247,8 +355,30 @@ def export_locations_csv(db: Session = Depends(get_db), user: User = Depends(get
 
 
 @router.get("/admin/export/uoms.csv")
-def export_uoms_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+def export_uoms_csv(
+    db: Session = Depends(get_db), 
+    user: User = Depends(get_current_user), 
+    _: None = Depends(require_admin),
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    from datetime import datetime
     uoms = list_uoms_service(db=db)
+    
+    # Filter by date range if provided
+    if start_date or end_date:
+        filtered_uoms = []
+        for u in uoms:
+            created_date = getattr(u, "created_at", None)
+            if created_date:
+                created_date = created_date.date()
+                if start_date and created_date < datetime.fromisoformat(start_date).date():
+                    continue
+                if end_date and created_date > datetime.fromisoformat(end_date).date():
+                    continue
+            filtered_uoms.append(u)
+        uoms = filtered_uoms
+    
     headers = ["id", "label", "created_at", "updated_at"]
     rows: list[list[str]] = []
     for u in uoms:
@@ -264,7 +394,14 @@ def export_uoms_csv(db: Session = Depends(get_db), user: User = Depends(get_curr
 
 
 @router.get("/admin/export/transactions.csv")
-def export_transactions_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+def export_transactions_csv(
+    db: Session = Depends(get_db), 
+    user: User = Depends(get_current_user), 
+    _: None = Depends(require_admin),
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    from datetime import datetime
     from sqlalchemy.orm import joinedload
     from app.models.transaction import Transaction
     from app.models.transaction_line import TransactionLine
@@ -272,7 +409,7 @@ def export_transactions_csv(db: Session = Depends(get_db), user: User = Depends(
     from app.models.lot import Lot
     from app.models.product import Product
 
-    txs = (
+    query = (
         db.query(Transaction)
         .options(
             joinedload(Transaction.user),
@@ -281,9 +418,19 @@ def export_transactions_csv(db: Session = Depends(get_db), user: User = Depends(
             .joinedload(Package.lot)
             .joinedload(Lot.product)
         )
-        .order_by(Transaction.created_at.desc())
-        .all()
     )
+    
+    # Filter by date range if provided
+    if start_date:
+        start_dt = datetime.fromisoformat(start_date + "T00:00:00")
+        query = query.filter(Transaction.created_at >= start_dt)
+    
+    if end_date:
+        end_dt = datetime.fromisoformat(end_date + "T23:59:59")
+        query = query.filter(Transaction.created_at <= end_dt)
+    
+    txs = query.order_by(Transaction.created_at.desc()).all()
+    
     headers = [
         "tx_id", "tx_type", "tx_status", "tx_created_at", "tx_updated_at",
         "user_id", "user_email", "user_first_name", "user_last_name",
@@ -319,14 +466,21 @@ def export_transactions_csv(db: Session = Depends(get_db), user: User = Depends(
 
 
 @router.get("/admin/export/packages.csv")
-def export_packages_csv(db: Session = Depends(get_db), user: User = Depends(get_current_user), _: None = Depends(require_admin)):
+def export_packages_csv(
+    db: Session = Depends(get_db), 
+    user: User = Depends(get_current_user), 
+    _: None = Depends(require_admin),
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    from datetime import datetime
     from sqlalchemy.orm import joinedload
     from app.models.package import Package
     from app.models.lot import Lot
     from app.models.product import Product
     from app.models.storage_location import StorageLocation
 
-    pkgs = (
+    query = (
         db.query(Package)
         .options(
             joinedload(Package.lot).joinedload(Lot.product),
@@ -334,9 +488,20 @@ def export_packages_csv(db: Session = Depends(get_db), user: User = Depends(get_
             joinedload(Package.reserved_by),
             joinedload(Package.received_by),
         )
-        .order_by(Package.barcode)
-        .all()
     )
+    
+    # Filter by date range if provided
+    if start_date or end_date:
+        if start_date:
+            start_dt = datetime.fromisoformat(start_date + "T00:00:00")
+            query = query.filter(Package.created_at >= start_dt)
+        
+        if end_date:
+            end_dt = datetime.fromisoformat(end_date + "T23:59:59")
+            query = query.filter(Package.created_at <= end_dt)
+    
+    pkgs = query.order_by(Package.barcode).all()
+    
     headers = [
         "id", "barcode", "seq", "units_remaining", "status",
         "lot_id", "lot_serial", "product_id", "product_name",

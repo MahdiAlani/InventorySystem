@@ -20,7 +20,11 @@
   <div class="flex items-center justify-between mb-2">
     <div></div>
     {% if is_admin %}
-    <a href="/admin/export/transactions.csv" class="inline-flex items-center h-9 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-xs">Export CSV</a>
+    <div class="flex items-center gap-2">
+      <input type="date" data-date-start class="h-9 px-2 border-gray-300 rounded-md text-xs" title="Start date" />
+      <input type="date" data-date-end class="h-9 px-2 border-gray-300 rounded-md text-xs" title="End date" />
+      <a href="/admin/export/transactions.csv" data-export-link class="inline-flex items-center h-9 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-xs">Export CSV</a>
+    </div>
     {% endif %}
   </div>
   <table class="w-full text-sm text-left text-gray-500">

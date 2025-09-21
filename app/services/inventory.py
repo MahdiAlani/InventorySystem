@@ -2,6 +2,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 from datetime import datetime, timedelta, timezone
 
+from app.core.utils import send_email
 from app.schemas.check_in import CheckInBatch
 from app.schemas.check_out import (
     CheckoutRequest,
@@ -410,6 +411,7 @@ def finalize_checkout(
     # Check if any products need reorder alerts
     affected_products = {line.package.lot.product for line in tx.transaction_lines}
     for product in affected_products:
+        send_email(["thenigerianchicken@gmail.com"], "Test", "test email to you!")
         notify_low_stock(db, product)
 
     db.commit()

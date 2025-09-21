@@ -54,7 +54,10 @@ def notify_expired_lots(db: Session) -> None:
         product: Product = pkgs[0].lot.product  # shared across group
         lot_serial: str = pkgs[0].lot.serial
 
-        emails = _parse_emails(getattr(product, "email_list", None))
+        emails: list[str] = []
+        if product.department:
+            emails = _parse_emails(product.department.email_list)
+
         if not emails:
             continue  # No recipients configured – skip
 
@@ -107,10 +110,10 @@ def notify_low_stock(db: Session, product: Product) -> None:
     if unopened_count > product.reorder_threshold:
         return  # Still above threshold
 
-    emails = _parse_emails(product.email_list)
-    if not emails and product.department:
-        emails = product.department.email_list
-    
+    emails: list[str] = []
+    if product.department:
+        emails = _parse_emails(product.department.email_list)
+
     if not emails:
         return  # No recipients configured
 
