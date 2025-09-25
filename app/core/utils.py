@@ -12,33 +12,34 @@ SECRET = os.getenv("AZURE_CLIENT_SECRET")
 SENDER = os.getenv("SMTP_EMAIL")  # the mailbox to send as
 
 def send_email(to_addrs: list[str], subject: str, body: str):
-    if not all([TENANT, CLIENT, SECRET, SENDER]):
-        raise RuntimeError("Missing AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, or SMTP_EMAIL")
+    print(f"send_email to {to_addrs} subj {subject}\n{body}")
+    # if not all([TENANT, CLIENT, SECRET, SENDER]):
+    #     raise RuntimeError("Missing AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, or SMTP_EMAIL")
 
-    app = msal.ConfidentialClientApplication(
-        CLIENT, authority=f"https://login.microsoftonline.com/{TENANT}",
-        client_credential=SECRET
-    )
-    token = app.acquire_token_for_client(["https://graph.microsoft.com/.default"])
-    if "access_token" not in token:
-        raise RuntimeError(f"Auth failed: {token}")
+    # app = msal.ConfidentialClientApplication(
+    #     CLIENT, authority=f"https://login.microsoftonline.com/{TENANT}",
+    #     client_credential=SECRET
+    # )
+    # token = app.acquire_token_for_client(["https://graph.microsoft.com/.default"])
+    # if "access_token" not in token:
+    #     raise RuntimeError(f"Auth failed: {token}")
 
-    msg = {
-        "message": {
-            "subject": subject,
-            "body": {"contentType": "Text", "content": body},
-            "from": {"emailAddress": {"address": SENDER}},
-            "toRecipients": [{"emailAddress": {"address": a}} for a in to_addrs],
-        },
-        "saveToSentItems": True,
-    }
-    r = requests.post(
-        f"https://graph.microsoft.com/v1.0/users/{SENDER}/sendMail",
-        headers={"Authorization": "Bearer " + token["access_token"]},
-        json=msg, timeout=30
-    )
-    if r.status_code != 202:
-        raise RuntimeError(f"Graph send failed: {r.status_code} {r.text}")
+    # msg = {
+    #     "message": {
+    #         "subject": subject,
+    #         "body": {"contentType": "Text", "content": body},
+    #         "from": {"emailAddress": {"address": SENDER}},
+    #         "toRecipients": [{"emailAddress": {"address": a}} for a in to_addrs],
+    #     },
+    #     "saveToSentItems": True,
+    # }
+    # r = requests.post(
+    #     f"https://graph.microsoft.com/v1.0/users/{SENDER}/sendMail",
+    #     headers={"Authorization": "Bearer " + token["access_token"]},
+    #     json=msg, timeout=30
+    # )
+    # if r.status_code != 202:
+    #     raise RuntimeError(f"Graph send failed: {r.status_code} {r.text}")
 
 
 PRINTER_NAME = r"ZDesigner ZD220-203dpi ZPL"
