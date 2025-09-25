@@ -105,12 +105,14 @@ def list_stock_by_category(db: Session) -> list[dict]:
                 or 0
             )
 
-            # expiry flags
+            # expiry flags (consider only in-stock, non-empty packages)
             expiries = (
                 db.query(Package.expiration_date)
                 .join(Lot, Package.lot_id == Lot.id)
                 .filter(
                     Lot.product_id == prod.id,
+                    Package.status == PackageStatus.stock,
+                    Package.units_remaining > 0,
                     Package.expiration_date.isnot(None),
                 )
                 .all()
@@ -120,11 +122,11 @@ def list_stock_by_category(db: Session) -> list[dict]:
             any_expired = False
             if dates:
                 today = date.today()
-                earliest = min(dates)
-                # Determine if any expired
+                horizon = today + timedelta(days=7)
+                # expired if any package has expiration < today
                 any_expired = any(dt < today for dt in dates)
-                delta = earliest - today
-                soon = 0 < delta.days <= 30
+                # expiring soon if any package has expiration between today and horizon inclusive
+                soon = any((dt >= today and dt <= horizon) for dt in dates)
 
             group_products.append(
                 {

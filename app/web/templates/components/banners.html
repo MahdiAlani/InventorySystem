@@ -9,7 +9,7 @@
       <p class="font-semibold">Expired / Expiring Stock</p>
       <p>
         {{ expiry.expired }} package{{ 's' if expiry.expired != 1 else '' }} expired.
-        {% if expiry.expiring > 0 %} {{ expiry.expiring }} package{{ 's' if expiry.expiring != 1 else '' }} expiring within 30 days.{% endif %}
+  {% if expiry.expiring > 0 %} {{ expiry.expiring }} package{{ 's' if expiry.expiring != 1 else '' }} expiring within 7 days.{% endif %}
         Remove expired materials immediately.
       </p>
     </div>

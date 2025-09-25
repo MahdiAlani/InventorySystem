@@ -304,13 +304,18 @@ def product_lot_rows(
             if pkg.status == PackageStatus.stock and pkg.units_remaining > 0
         )
         from datetime import date, timedelta
-        # Determine earliest package expiry within this lot
-        expiries = [pkg.expiration_date for pkg in lot.packages if pkg.expiration_date]
+        today = date.today()
+        horizon = today + timedelta(days=7)
+        # Determine earliest package expiry within this lot, considering only in-stock, non-empty packages
+        expiries = [
+            pkg.expiration_date
+            for pkg in lot.packages
+            if pkg.status == PackageStatus.stock and pkg.units_remaining > 0 and pkg.expiration_date
+        ]
         earliest_exp = min(expiries) if expiries else None
         if earliest_exp:
-            delta = earliest_exp - date.today()
-            expiring = 0 < delta.days <= 30
-            expired = delta.days <= 0
+            expired = earliest_exp < today
+            expiring = (earliest_exp >= today and earliest_exp <= horizon)
         else:
             expiring = False
             expired = False
@@ -388,7 +393,7 @@ def stock_product_packages_panel(
             from datetime import date
             delta_days = (pkg.expiration_date - date.today()).days
             expired_flag = delta_days < 0
-            expiring_flag = 0 <= delta_days <= 30 and not expired_flag
+            expiring_flag = 0 <= delta_days <= 7 and not expired_flag
         else:
             expired_flag = False
             expiring_flag = False
