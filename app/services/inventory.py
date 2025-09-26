@@ -1,4 +1,4 @@
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 from datetime import datetime, timedelta, timezone
 
@@ -401,6 +401,17 @@ def finalize_checkout(
     if tx.user_id != user.id:
         raise ValueError("Checkout belongs to a different user")
     
+    # Validate that none of the packages have expired since reservation
+    from datetime import date as _date
+    for line in tx.transaction_lines:
+        pkg = line.package
+        if pkg is None:
+            continue
+        if pkg.status == PackageStatus.expired:
+            raise ValueError(f"Package {pkg.barcode} is expired and cannot be checked out.")
+        if pkg.expiration_date is not None and pkg.expiration_date < _date.today():
+            raise ValueError(f"Package {pkg.barcode} is expired and cannot be checked out.")
+
     # Update the transaction status to completed
     tx.status = TransactionStatus.completed
     
@@ -440,6 +451,11 @@ def _query_available_packages(db: Session):
             Package.status == PackageStatus.stock,
             Package.units_remaining > 0,
             Package.reserved_by_id.is_(None),
+            # Do not offer expired packages for checkout
+            or_(
+                Package.expiration_date.is_(None),
+                Package.expiration_date >= func.date(func.current_date()) if hasattr(func, 'current_date') else Package.expiration_date >= func.date(func.now())
+            ),
         )
     )
 

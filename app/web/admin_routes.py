@@ -1387,8 +1387,8 @@ def product_update(
     uom_id: int = Form(...),
     storage_temp: str = Form(...),
     description: str | None = Form(None),
-    price: float = Form(0.0),
-    product_stability: int = Form(...),
+    price: str | None = Form(None),
+    product_stability: str | None = Form(None),
     packages_only: str | None = Form(None),
     department_id: Optional[str] = Form(None),
 ):
@@ -1397,6 +1397,24 @@ def product_update(
     try:
         # Load current to detect no-op
         product = get_product_service(product_id, db)
+        # Parse possibly-empty values safely
+        def _to_int(val):
+            if val is None:
+                return None
+            s = str(val).strip()
+            if s == "":
+                return None
+            return int(s)
+        def _to_float(val):
+            if val is None:
+                return None
+            s = str(val).strip()
+            if s == "":
+                return None
+            return float(s)
+
+        price_val = _to_float(price)
+        stability_val = _to_int(product_stability)
         changed = (
             product.name != name or
             product.category_id != category_id or
@@ -1406,8 +1424,8 @@ def product_update(
             product.supplier != supplier or
             product.units_per_package != units_per_package or
             (product.description or "") != (description or "") or
-            (product.price or 0.0) != (float(price) if price is not None else 0.0) or
-            product.product_stability != product_stability or
+            (product.price if product.price is not None else None) != price_val or
+            product.product_stability != stability_val or
             (product.packages_only or False) != bool(packages_only) or
             product.department_id != dept_id
         )
@@ -1424,8 +1442,8 @@ def product_update(
             supplier=supplier,
             units_per_package=units_per_package,
             description=description,
-            price=float(price) if price is not None else None,
-            product_stability=product_stability,
+            price=price_val,
+            product_stability=stability_val,
             packages_only=bool(packages_only),
             department_id=dept_id,
         )

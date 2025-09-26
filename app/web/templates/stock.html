@@ -42,7 +42,15 @@
                   {% endif %}
                 </td>
                 <td class="px-4 py-2 text-right">
-                  <button hx-post="/stock/stability/{{ item.id }}/clear" hx-target="#stab-{{ item.id }}" hx-swap="outerHTML" class="px-3 py-1 text-xs rounded-md bg-[#11485B] text-white hover:bg-[#0d3849]">Clear</button>
+                  <button
+                    hx-post="/stock/stability/{{ item.id }}/clear"
+                    hx-target="#stab-{{ item.id }}"
+                    hx-swap="outerHTML"
+                    hx-confirm="Clear this in-use item now? This cannot be undone."
+                    class="px-3 py-1 text-xs rounded-md bg-[#11485B] text-white hover:bg-[#0d3849]"
+                  >
+                    Clear
+                  </button>
                 </td>
               </tr>
               {% endfor %}

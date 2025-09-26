@@ -1,21 +1,35 @@
-{% set show_expiry = expiry and (expiry.expired > 0 or expiry.expiring > 0) %}
+{% set show_expired = expiry and (expiry.expired > 0) %}
+{% set show_expiring = expiry and (expiry.expiring > 0) %}
 {% set show_stability = stability and (stability.stability_expiring_today > 0 or stability.stability_expired > 0) %}
-{% if (pending and pending|length > 0) or show_expiry or show_stability %}
+{% if (pending and pending|length > 0) or show_expired or show_expiring or show_stability %}
 <section id="global-banners" class="space-y-2">
-  {# Expiry banner first (higher severity) #}
-  {% if show_expiry %}
-  <div id="expiry-banner" class="flex flex-wrap items-start justify-between gap-4 p-4 rounded-md border border-red-300 bg-red-50 relative" hx-preserve>
+  {# Expired banner (highest severity) - not dismissible #}
+  {% if show_expired %}
+  <div id="expired-banner" class="flex flex-wrap items-start justify-between gap-4 p-4 rounded-md border border-red-300 bg-red-50 relative" hx-preserve>
     <div class="space-y-1 text-sm text-red-800 max-w-3xl">
-      <p class="font-semibold">Expired / Expiring Stock</p>
+      <p class="font-semibold">Expired Stock</p>
       <p>
-        {{ expiry.expired }} package{{ 's' if expiry.expired != 1 else '' }} expired.
-  {% if expiry.expiring > 0 %} {{ expiry.expiring }} package{{ 's' if expiry.expiring != 1 else '' }} expiring within 7 days.{% endif %}
-        Remove expired materials immediately.
+        {{ expiry.expired }} package{{ 's' if expiry.expired != 1 else '' }} expired. Remove expired materials immediately.
       </p>
     </div>
     <div class="flex items-center gap-3">
       <a href="/stock" class="text-sm font-medium text-blue-700 hover:underline">View Stock</a>
-      <button type="button" class="text-sm font-medium text-red-600 hover:underline" onclick="this.closest('#expiry-banner').remove();localStorage.setItem('dismiss_expiry_banner', Date.now().toString());">Dismiss</button>
+    </div>
+  </div>
+  {% endif %}
+
+  {# Expiring-soon banner (dismissible) #}
+  {% if show_expiring %}
+  <div id="expiring-banner" class="flex flex-wrap items-start justify-between gap-4 p-4 rounded-md border border-yellow-300 bg-yellow-50 relative" hx-preserve>
+    <div class="space-y-1 text-sm text-yellow-800 max-w-3xl">
+      <p class="font-semibold">Expiring Soon</p>
+      <p>
+        {{ expiry.expiring }} package{{ 's' if expiry.expiring != 1 else '' }} expiring within 7 days.
+      </p>
+    </div>
+    <div class="flex items-center gap-3">
+      <a href="/stock" class="text-sm font-medium text-blue-700 hover:underline">View Stock</a>
+      <button type="button" class="text-sm font-medium text-yellow-700 hover:underline" onclick="this.closest('#expiring-banner').remove();localStorage.setItem('dismiss_expiring_banner', Date.now().toString());">Dismiss</button>
     </div>
   </div>
   {% endif %}
@@ -39,8 +53,11 @@
       </p>
     </div>
     <div class="flex items-center gap-3">
-  <a href="/stock#in-use" class="text-sm font-medium text-blue-700 hover:underline">Review</a>
-  <button type="button" class="text-sm font-medium text-{{ _stab_color }}-600 hover:underline" onclick="this.closest('#stability-banner').remove();localStorage.setItem('dismiss_stability_banner', Date.now().toString());">Dismiss</button>
+      <a href="/stock#in-use" class="text-sm font-medium text-blue-700 hover:underline">Review</a>
+      {# Dismiss only if there are no expired in-use items #}
+      {% if not _stab_has_expired %}
+      <button type="button" class="text-sm font-medium text-{{ _stab_color }}-600 hover:underline" onclick="this.closest('#stability-banner').remove();localStorage.setItem('dismiss_stability_banner', Date.now().toString());">Dismiss</button>
+      {% endif %}
     </div>
   </div>
   {% endif %}
@@ -69,14 +86,14 @@
 {% endif %}
 <script>
 (function(){
-  // Auto-hide expiry banner if previously dismissed within this session (e.g., 8 hours)
-  const key = 'dismiss_expiry_banner';
+  // Auto-hide expiring-soon banner if previously dismissed within this session (e.g., 8 hours)
+  const key = 'dismiss_expiring_banner';
   const ttlMs = 8 * 60 * 60 * 1000; // 8h
   const ts = localStorage.getItem(key);
   if (ts) {
     const then = parseInt(ts, 10);
     if (!isNaN(then) && Date.now() - then < ttlMs) {
-      const el = document.getElementById('expiry-banner');
+      const el = document.getElementById('expiring-banner');
       if (el) el.remove();
     }
   }

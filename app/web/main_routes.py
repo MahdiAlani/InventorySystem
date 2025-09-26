@@ -270,6 +270,28 @@ def global_banners(
     expiry_counts = get_expiry_counts(db, days=7)
     stability_counts = get_stability_counts(db)
 
+    # Respect client-side dismissals to avoid flash of banners before JS hides them
+    # Only expiring-soon and non-expired stability banners are suppressible client-side.
+    try:
+        import time
+        ttl_seconds = 8 * 60 * 60
+        exp_ts = request.headers.get('X-Dismiss-Expiring-TS')
+        stab_ts = request.headers.get('X-Dismiss-Stability-TS')
+        now = int(time.time())
+        if exp_ts:
+            ts = int(exp_ts)
+            if now - ts < ttl_seconds:
+                # Only hide expiring-soon; never hide expired
+                expiry_counts = {"expired": expiry_counts.get("expired", 0), "expiring": 0}
+        if stab_ts:
+            ts = int(stab_ts)
+            if now - ts < ttl_seconds:
+                # Only hide stability expiring-today; never hide stability expired
+                stability_counts = {"stability_expiring_today": 0, "stability_expired": stability_counts.get("stability_expired", 0)}
+    except Exception:
+        # best-effort; if headers missing or parse fails, fall back to server truth
+        pass
+
     ctx = get_base_template_context(
         user,
         request=request,
