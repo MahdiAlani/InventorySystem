@@ -1,6 +1,6 @@
 """Main web pages (dashboard, stock, admin)."""
 from fastapi import APIRouter, Request, Depends, Form
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session, joinedload
 from datetime import timezone
 from zoneinfo import ZoneInfo
@@ -19,12 +19,95 @@ from app.models.storage_location import StorageLocation
 from app.services.product import get_product
 from app.services.transactions import get_transaction as get_transaction_service
 from app.services.users import list_users as list_users_service
-from app.services.inventory import list_user_pending_checkouts, list_product_stock, list_stock_by_category, get_expiry_counts, get_stability_counts, list_active_stability_items, clear_stability_item
+from app.services.inventory import list_user_pending_checkouts, list_product_stock, list_stock_by_category
 from sqlalchemy import or_
 from app.web.utils import templates, get_base_template_context
 
-
+# Initialize router before using it in any decorators
 router = APIRouter()
+
+@router.put("/stock/stability/clear", response_class=HTMLResponse)
+def clear_stability_entry(
+    request: Request,
+    product_id: int | None = Form(None),
+    lot_serial: str | None = Form(None),
+    package_id: int | None = Form(None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Clear all active stability lines for a given product+lot pair.
+
+    This sets stability_cleared_at on contributing TransactionLines. It does not change stock.
+    To remove the package from stock, use the standard dispose flow from the packages panel.
+    """
+    # Determine scope: either specific package_id, or product+lot
+    lines = []
+    from app.models.enums import TxType, TransactionStatus
+    if package_id:
+        q = (
+            db.query(TransactionLine)
+            .join(Transaction, TransactionLine.transaction_id == Transaction.id)
+            .filter(TransactionLine.package_id == package_id)
+            .filter(Transaction.type == TxType.check_out)
+            .filter(Transaction.status == TransactionStatus.completed)
+            .filter(TransactionLine.stability_cleared_at.is_(None))
+        )
+        lines = q.all()
+    else:
+        # Resolve lot by product + serial
+        if product_id is None or not lot_serial:
+            return HTMLResponse("Missing identifiers", status_code=400)
+        lot = db.query(Lot).filter(Lot.product_id == product_id, Lot.serial == lot_serial).first()
+        if not lot:
+            return HTMLResponse("Lot not found", status_code=404)
+        q = (
+            db.query(TransactionLine)
+            .join(Transaction, TransactionLine.transaction_id == Transaction.id)
+            .join(Package, TransactionLine.package_id == Package.id)
+            .filter(Package.lot_id == lot.id)
+            .filter(Transaction.type == TxType.check_out)
+            .filter(Transaction.status == TransactionStatus.completed)
+            .filter(TransactionLine.stability_cleared_at.is_(None))
+        )
+        lines = q.all()
+    if not lines:
+        # Nothing to clear; return empty with a gentle toast
+        import json
+        resp = HTMLResponse("")
+        resp.headers["HX-Trigger"] = json.dumps({
+            "toast": {"message": "No active stability entries found", "success": False}
+        })
+        return resp
+    from datetime import timezone as _tz
+    now = _dt.datetime.now(_tz.utc)
+    for ln in lines:
+        ln.stability_cleared_at = now
+        db.add(ln)
+    # Also dispose associated packages from stock (treat like empty)
+    pkg_ids = list({ln.package_id for ln in lines})
+    if pkg_ids:
+        pkgs = db.query(Package).filter(Package.id.in_(pkg_ids)).all()
+        for pkg in pkgs:
+            if pkg.status != PackageStatus.stock:
+                continue
+            prod = pkg.lot.product if pkg.lot else None
+            is_packages_only = getattr(prod, "packages_only", False) if prod else False
+            # Dispose only if the product is packages-only or the package has no remaining units
+            if is_packages_only or pkg.units_remaining == 0:
+                pkg.units_remaining = 0
+                pkg.status = PackageStatus.expired
+                pkg.reserved_by_id = None
+                pkg.reserved_at = None
+                db.add(pkg)
+    db.commit()
+
+    # Remove the row and show a toast
+    import json
+    resp = HTMLResponse("")
+    resp.headers["HX-Trigger"] = json.dumps({
+        "toast": {"message": "Item cleared", "success": True}
+    })
+    return resp
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -235,7 +318,76 @@ def stock_page(
 ):
     """Stock overview page."""
     prod_rows = list_stock_by_category(db)
-    stability_items = list_active_stability_items(db)
+
+    # In-use / Stability: list per-package entries from completed checkouts for products with stability
+    from datetime import date as _date, timedelta as _timedelta
+    from sqlalchemy import func
+    from app.models.enums import TxType, TransactionStatus
+    # For each completed checkout line, compute stability expiry = min(package expiry, checkout + product_stability)
+    # and sum units per package until cleared.
+    lines_q = (
+        db.query(TransactionLine, Transaction, Package, Lot, Product)
+        .join(Transaction, TransactionLine.transaction_id == Transaction.id)
+        .join(Package, TransactionLine.package_id == Package.id)
+        .join(Lot, Package.lot_id == Lot.id)
+        .join(Product, Lot.product_id == Product.id)
+        .filter(Transaction.type == TxType.check_out)
+        .filter(Transaction.status == TransactionStatus.completed)
+        .filter(Product.product_stability.isnot(None))
+        .filter(TransactionLine.stability_cleared_at.is_(None))
+    )
+
+    # Group by package for display
+    grouped: dict[int, dict] = {}
+    today = _date.today()
+    for line, tx, pkg, lot, prod in lines_q.all():
+        # Determine units taken from this line
+        units_taken = 1 if getattr(prod, "packages_only", False) else abs(line.quantity_change)
+        # Stability expires on min(package expiry, checkout_date + product_stability)
+        start_date = tx.created_at.date() if hasattr(tx.created_at, 'date') else today
+        stability_expires = start_date + _timedelta(days=prod.product_stability or 0)
+        if pkg.expiration_date is not None:
+            stability_expires = min(stability_expires, pkg.expiration_date)
+
+        key = pkg.id
+        entry = grouped.get(key)
+        if not entry:
+            entry = {
+                "package_id": pkg.id,
+                "product_name": prod.name,
+                "lot_code": lot.serial,
+                "barcode": pkg.barcode,
+                "units_in_use": 0,
+                "expiration": stability_expires,
+                "location": pkg.storage_location.name if pkg.storage_location else "",
+            }
+            grouped[key] = entry
+        else:
+            # keep the earliest stability expiry across contributing lines
+            entry["expiration"] = min(entry["expiration"], stability_expires)
+        entry["units_in_use"] += units_taken
+
+    # Build rows with status chips
+    in_use_packages: list[dict] = []
+    for entry in grouped.values():
+        exp_date = entry["expiration"]
+        days_left = (exp_date - today).days if exp_date else 9999
+        if exp_date and days_left < 0:
+            status = "Expired"
+        elif exp_date and days_left <= 30:
+            status = "Expiring soon"
+        else:
+            status = "In use"
+        in_use_packages.append({
+            "package_id": entry["package_id"],
+            "product_name": entry["product_name"],
+            "barcode": entry["barcode"],
+            "lot_code": entry["lot_code"],
+            "units_in_use": entry["units_in_use"],
+            "expiration": entry["expiration"].isoformat() if entry["expiration"] else "",
+            "location": entry["location"],
+            "status": status,
+        })
 
     return templates.TemplateResponse(
         "stock.html",
@@ -243,63 +395,280 @@ def stock_page(
             user,
             request=request,
             products=prod_rows,
-            stability_items=stability_items
+            in_use_packages=in_use_packages,
         ),
     )
 
 
-@router.get("/banners", response_class=HTMLResponse)
-def global_banners(
-    request: Request,
+@router.get("/stock/export.csv")
+def export_stock_csv(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    filter: str | None = None,
 ):
-    """Return combined banners snippet (pending checkouts + expiry + stability warnings)."""
-    pending_txs = list_user_pending_checkouts(db, user.id)
-    import datetime as _dt
-    for tx in pending_txs:
-        created_aware = (
-            tx.created_at.replace(tzinfo=_dt.timezone.utc)
-            if tx.created_at.tzinfo is None
-            else tx.created_at
+    """Export stock as CSV with one row per package.
+
+    Columns: product, lot, package, expiry, location, expiry_status, units_remaining
+    Filters: all | low | expiring | expired (matching stock page semantics)
+    """
+    from io import StringIO
+    import csv
+    from datetime import date as _date
+    from sqlalchemy.orm import joinedload
+    from sqlalchemy import func
+    from app.models.product import Product
+    from app.models.lot import Lot
+    from app.models.package import Package
+    from app.models.enums import PackageStatus
+
+    mode = (filter or "all").lower()
+    today = _date.today()
+
+    # Precompute low-stock products (unopened <= reorder_threshold)
+    low_product_ids: set[int] = set()
+    if mode == "low":
+        unopened_counts = (
+            db.query(Product.id, Product.reorder_threshold, func.count(Package.id))
+            .join(Lot, Lot.product_id == Product.id)
+            .join(Package, Package.lot_id == Lot.id)
+            .filter(
+                Package.status == PackageStatus.stock,
+                Package.reserved_by_id.is_(None),
+                Package.units_remaining == Product.units_per_package,
+            )
+            .group_by(Product.id, Product.reorder_threshold)
+            .all()
         )
-        elapsed = _dt.datetime.now(_dt.timezone.utc) - created_aware
-        minutes_left = max(0, 10 - int(elapsed.total_seconds() // 60))
-        tx.minutes_left = minutes_left
+        for pid, threshold, count in unopened_counts:
+            if count <= (threshold or 0):
+                low_product_ids.add(pid)
 
-    expiry_counts = get_expiry_counts(db, days=7)
-    stability_counts = get_stability_counts(db)
-
-    # Respect client-side dismissals to avoid flash of banners before JS hides them
-    # Only expiring-soon and non-expired stability banners are suppressible client-side.
-    try:
-        import time
-        ttl_seconds = 8 * 60 * 60
-        exp_ts = request.headers.get('X-Dismiss-Expiring-TS')
-        stab_ts = request.headers.get('X-Dismiss-Stability-TS')
-        now = int(time.time())
-        if exp_ts:
-            ts = int(exp_ts)
-            if now - ts < ttl_seconds:
-                # Only hide expiring-soon; never hide expired
-                expiry_counts = {"expired": expiry_counts.get("expired", 0), "expiring": 0}
-        if stab_ts:
-            ts = int(stab_ts)
-            if now - ts < ttl_seconds:
-                # Only hide stability expiring-today; never hide stability expired
-                stability_counts = {"stability_expiring_today": 0, "stability_expired": stability_counts.get("stability_expired", 0)}
-    except Exception:
-        # best-effort; if headers missing or parse fails, fall back to server truth
-        pass
-
-    ctx = get_base_template_context(
-        user,
-        request=request,
-        pending=pending_txs,
-        expiry=expiry_counts,
-        stability=stability_counts,
+    # Base packages query (status=stock, non-empty) with eager loads
+    packages = (
+        db.query(Package)
+        .join(Package.lot)
+        .join(Lot.product)
+        .options(
+            joinedload(Package.lot).joinedload(Lot.product),
+            joinedload(Package.storage_location),
+        )
+        .filter(Package.status == PackageStatus.stock)
+        .filter(Package.units_remaining > 0)
+        .order_by(Lot.product_id, Lot.serial, Package.seq)
+        .all()
     )
-    return templates.TemplateResponse("components/banners.html", ctx)
+
+    # Build rows applying filter semantics
+    def expiry_status_for(date_val):
+        if not date_val:
+            return ""
+        if date_val <= today:
+            return "Expired"
+        delta = (date_val - today).days
+        return "Expiring soon" if 0 < delta <= 30 else ""
+
+    rows: list[list[str]] = []
+    for p in packages:
+        prod = p.lot.product
+        status = expiry_status_for(p.expiration_date)
+
+        # Apply filters
+        include = True
+        if mode == "expiring":
+            include = status == "Expiring soon"
+        elif mode == "expired":
+            include = status == "Expired"
+        elif mode == "low":
+            include = prod.id in low_product_ids
+        # 'all' includes all stock packages
+        if not include:
+            continue
+
+        # Prevent Excel from auto-converting lot/package like "53-01-02" into dates by prefixing a single quote
+        const_lot = (p.lot.serial or "")
+        const_pkg = (p.barcode or "")
+        lot_text = ("'" + const_lot) if const_lot else ""
+        pkg_text = ("'" + const_pkg) if const_pkg else ""
+
+        rows.append([
+            prod.name,
+            lot_text,
+            pkg_text,
+            p.expiration_date.isoformat() if p.expiration_date else "",
+            (p.storage_location.name if p.storage_location else ""),
+            status,
+            str(p.units_remaining),
+        ])
+
+    # Prepare CSV
+    headers = [
+        "product",
+        "lot",
+        "package",
+        "expiry",
+        "location",
+        "expiry_status",
+        "units_remaining",
+    ]
+    buf = StringIO()
+    w = csv.writer(buf)
+    w.writerow(headers)
+    for r in rows:
+        w.writerow(r)
+    buf.seek(0)
+
+    return StreamingResponse(
+        buf,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": "attachment; filename=stock_export.csv",
+        },
+    )
+
+
+@router.get("/stock/export.xlsx")
+def export_stock_xlsx(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    filter: str | None = None,
+):
+    """Export stock as a native Excel file with correct cell types.
+
+    Columns: product, lot, package, expiry (date), location, expiry_status, units_remaining (number)
+    Filters: all | low | expiring | expired (matching stock page semantics)
+    """
+    from io import BytesIO
+    from datetime import date as _date
+    from sqlalchemy.orm import joinedload
+    from sqlalchemy import func
+    from openpyxl import Workbook
+    from openpyxl.styles import NamedStyle, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.worksheet import Worksheet
+    from app.models.product import Product
+    from app.models.lot import Lot
+    from app.models.package import Package
+    from app.models.enums import PackageStatus
+
+    mode = (filter or "all").lower()
+    today = _date.today()
+
+    # Precompute low-stock product IDs
+    low_product_ids: set[int] = set()
+    if mode == "low":
+        unopened_counts = (
+            db.query(Product.id, Product.reorder_threshold, func.count(Package.id))
+            .join(Lot, Lot.product_id == Product.id)
+            .join(Package, Package.lot_id == Lot.id)
+            .filter(
+                Package.status == PackageStatus.stock,
+                Package.reserved_by_id.is_(None),
+                Package.units_remaining == Product.units_per_package,
+            )
+            .group_by(Product.id, Product.reorder_threshold)
+            .all()
+        )
+        for pid, threshold, count in unopened_counts:
+            if count <= (threshold or 0):
+                low_product_ids.add(pid)
+
+    # Query packages in stock (non-empty)
+    packages = (
+        db.query(Package)
+        .join(Package.lot)
+        .join(Lot.product)
+        .options(
+            joinedload(Package.lot).joinedload(Lot.product),
+            joinedload(Package.storage_location),
+        )
+        .filter(Package.status == PackageStatus.stock)
+        .filter(Package.units_remaining > 0)
+        .order_by(Lot.product_id, Lot.serial, Package.seq)
+        .all()
+    )
+
+    def expiry_status_for(date_val):
+        if not date_val:
+            return ""
+        if date_val <= today:
+            return "Expired"
+        delta = (date_val - today).days
+        return "Expiring soon" if 0 < delta <= 30 else ""
+
+    # Build workbook
+    wb = Workbook()
+    ws: Worksheet = wb.active
+    ws.title = "Stock"
+
+    headers = [
+        "product",
+        "lot",
+        "package",
+        "expiry",
+        "location",
+        "expiry_status",
+        "units_remaining",
+    ]
+    ws.append(headers)
+
+    # Styles
+    header = NamedStyle(name="header")
+    header.font = Font(bold=True)
+    try:
+        wb.add_named_style(header)
+    except ValueError:
+        pass
+    for c in range(1, len(headers) + 1):
+        ws.cell(row=1, column=c).style = header
+
+    # Data rows
+    for p in packages:
+        prod = p.lot.product
+        status = expiry_status_for(p.expiration_date)
+        include = True
+        if mode == "expiring":
+            include = status == "Expiring soon"
+        elif mode == "expired":
+            include = status == "Expired"
+        elif mode == "low":
+            include = prod.id in low_product_ids
+        if not include:
+            continue
+
+        ws.append([
+            prod.name,
+            p.lot.serial,
+            p.barcode,
+            p.expiration_date,  # Excel date type
+            (p.storage_location.name if p.storage_location else ""),
+            status,
+            int(p.units_remaining),
+        ])
+
+    # Column widths
+    widths = [24, 14, 18, 12, 18, 14, 16]
+    for idx, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(idx)].width = w
+
+    # Visual hint for expired/expiring via fill (optional, lightweight)
+    for r in range(2, ws.max_row + 1):
+        status = ws.cell(row=r, column=6).value
+        if status == "Expired":
+            ws.cell(row=r, column=6).fill = PatternFill("solid", fgColor="FECACA")  # red-200
+        elif status == "Expiring soon":
+            ws.cell(row=r, column=6).fill = PatternFill("solid", fgColor="FEF3C7")  # amber-100
+
+    out = BytesIO()
+    wb.save(out)
+    out.seek(0)
+
+    return StreamingResponse(
+        out,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": "attachment; filename=stock_export.xlsx",
+        },
+    )
 
 
 
@@ -326,18 +695,13 @@ def product_lot_rows(
             if pkg.status == PackageStatus.stock and pkg.units_remaining > 0
         )
         from datetime import date, timedelta
-        today = date.today()
-        horizon = today + timedelta(days=7)
-        # Determine earliest package expiry within this lot, considering only in-stock, non-empty packages
-        expiries = [
-            pkg.expiration_date
-            for pkg in lot.packages
-            if pkg.status == PackageStatus.stock and pkg.units_remaining > 0 and pkg.expiration_date
-        ]
+        # Determine earliest package expiry within this lot
+        expiries = [pkg.expiration_date for pkg in lot.packages if pkg.expiration_date]
         earliest_exp = min(expiries) if expiries else None
         if earliest_exp:
-            expired = earliest_exp < today
-            expiring = (earliest_exp >= today and earliest_exp <= horizon)
+            delta = earliest_exp - date.today()
+            expiring = 0 < delta.days <= 30
+            expired = delta.days <= 0
         else:
             expiring = False
             expired = False
@@ -349,8 +713,8 @@ def product_lot_rows(
                 "units_per_package": ("pkg" if getattr(product, "packages_only", False) else product.units_per_package),
                 "location": lot.storage_location.name,
                 "lot_id": lot.id,
-                "expiring": expiring,
                 "expired": expired,
+                "expiring": expiring,
             }
         )
     return templates.TemplateResponse(
@@ -378,6 +742,25 @@ def stock_product_packages_panel(
     limit = max(5, min(limit, 100))
     product = get_product(product_id, db)
 
+    # Compute active stability package IDs for this product (uncleared completed checkouts)
+    from app.models.enums import TxType, TransactionStatus
+    active_pkg_ids: list[int] = [
+        pid
+        for (pid,) in (
+            db.query(TransactionLine.package_id)
+            .join(Transaction, TransactionLine.transaction_id == Transaction.id)
+            .join(Package, TransactionLine.package_id == Package.id)
+            .join(Lot, Package.lot_id == Lot.id)
+            .filter(Lot.product_id == product.id)
+            .filter(Transaction.type == TxType.check_out)
+            .filter(Transaction.status == TransactionStatus.completed)
+            .filter(TransactionLine.stability_cleared_at.is_(None))
+            .distinct()
+            .all()
+        )
+    ]
+
+    # Base packages query: include non-empty stock OR zero-unit packages with active stability
     base_q = (
         db.query(Package)
         .join(Package.lot)
@@ -386,7 +769,11 @@ def stock_product_packages_panel(
             joinedload(Package.lot),
             joinedload(Package.storage_location),
         )
-        .filter(Lot.product_id == product.id, Package.status == PackageStatus.stock)
+        .filter(Lot.product_id == product.id)
+        .filter(Package.status == PackageStatus.stock)
+        .filter(
+            (Package.units_remaining > 0) | (Package.id.in_(active_pkg_ids) if active_pkg_ids else False)
+        )
     )
 
     if q:
@@ -407,29 +794,35 @@ def stock_product_packages_panel(
         .all()
     )
 
+    # Precomputed active set retained for potential internal logic (no chip shown in UI)
+    active_pkg_ids_set: set[int] = set(active_pkg_ids)
+
     rows: list[dict] = []
+    from datetime import date as _date
     for pkg in packages:
-        # Determine expiry flags for each package (independent of status filtering here)
-        exp_str = pkg.expiration_date.isoformat() if pkg.expiration_date else ""
-        if pkg.expiration_date:
-            from datetime import date
-            delta_days = (pkg.expiration_date - date.today()).days
-            expired_flag = delta_days < 0
-            expiring_flag = 0 <= delta_days <= 7 and not expired_flag
-        else:
-            expired_flag = False
-            expiring_flag = False
+    # Previously used to mark a package row as "In use"; removed from UI to avoid confusion
+        # Compute expiry flags for coloring
+        exp_date = pkg.expiration_date
+        is_expired = False
+        is_expiring = False
+        if exp_date:
+            if exp_date <= _date.today():
+                is_expired = True
+            else:
+                delta = exp_date - _date.today()
+                is_expiring = 0 < delta.days <= 30
         rows.append(
             {
                 "id": pkg.id,
                 "barcode": pkg.barcode,
                 "lot_serial": pkg.lot.serial,
-                "expiration": exp_str,
+                "expiration": pkg.expiration_date.isoformat() if pkg.expiration_date else "",
                 "location": pkg.storage_location.name,
                 "location_id": pkg.storage_location_id,
                 "units_remaining": pkg.units_remaining,
-                "expired": expired_flag,
-                "expiring": expiring_flag,
+                # 'in_use' omitted from row; display handled in stability section only
+                "expired": is_expired,
+                "expiring": is_expiring,
             }
         )
 
@@ -468,6 +861,16 @@ def update_stock_package_row(
     db.commit()
     db.refresh(pkg)
 
+    # If units hit zero, remove from the UI (no longer in stock listing)
+    if pkg.units_remaining == 0 or pkg.status != PackageStatus.stock:
+        import json
+        resp = HTMLResponse("")
+        resp.headers["HX-Trigger"] = json.dumps({
+            "toast": {"message": "Package updated", "success": True},
+            "refresh-stock-panels": True
+        })
+        return resp
+
     row = {
         "id": pkg.id,
         "barcode": pkg.barcode,
@@ -476,6 +879,11 @@ def update_stock_package_row(
         "location": pkg.storage_location.name,
         "location_id": pkg.storage_location_id,
         "units_remaining": pkg.units_remaining,
+        "in_use": (
+            (not getattr(pkg.lot.product, "packages_only", False))
+            and (getattr(pkg.lot.product, "product_stability", None) is not None)
+            and (0 < pkg.units_remaining < pkg.lot.product.units_per_package)
+        ),
     }
 
     # Return the swapped row and also trigger a toast with redirect to refresh the page
@@ -490,57 +898,40 @@ def update_stock_package_row(
     return resp
 
 
-@router.delete("/stock/packages/{package_id}", response_class=HTMLResponse)
-def remove_expired_package(
+@router.put("/stock/packages/{package_id}/dispose", response_class=HTMLResponse)
+def dispose_package(
     request: Request,
     package_id: int,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Allow any authenticated user to remove (expire) an expired package from stock view.
+    """Dispose of a package from stock: set units to 0 and mark as expired.
 
-    Logic: if package has expiration_date in past (or status already expired), mark status=expired and set units_remaining=0.
-    Returns an empty response with HX-Trigger to refresh stock page.
-    We do not hard-delete to preserve transaction history.
+    This endpoint is idempotent and intended for removing expired items from the stock view.
     """
     pkg: Package | None = db.get(Package, package_id)
     if not pkg:
-        return HTMLResponse("Not found", status_code=404)
-    from datetime import date
-    today = date.today()
-    # Only allow if truly expired by date or already expired status
-    if not (pkg.expiration_date and pkg.expiration_date < today) and pkg.status != PackageStatus.expired:
-        return HTMLResponse("Package not expired", status_code=400)
-    # Mark expired + zero remaining
-    pkg.status = PackageStatus.expired
+        return HTMLResponse("Package not found", status_code=404)
+
+    # Only allow disposing packages that are currently in stock
+    if pkg.status != PackageStatus.stock:
+        return HTMLResponse("Package not in stock", status_code=400)
+
+    # Set units to 0 and mark as expired (disposed)
     pkg.units_remaining = 0
+    pkg.status = PackageStatus.expired
+    pkg.reserved_by_id = None
+    pkg.reserved_at = None
     db.commit()
+
+    # Return empty content to remove the row and trigger refresh
     import json
     resp = HTMLResponse("")
-    # Trigger toast + refresh entire /stock page so product counts update
     resp.headers["HX-Trigger"] = json.dumps({
-        "toast": {"message": f"Package {pkg.barcode} removed", "success": True},
-        "refresh-banners": True
+        "toast": {"message": "Package removed from stock", "success": True},
+        "refresh-stock-panels": True
     })
     return resp
 
 
-@router.post("/stock/stability/{line_id}/clear", response_class=HTMLResponse)
-def clear_stability_line(
-    request: Request,
-    line_id: int,
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    """Mark a stability-tracked withdrawal as cleared from circulation."""
-    try:
-        clear_stability_item(db, line_id)
-        import json
-        resp = HTMLResponse("")
-        resp.headers["HX-Trigger"] = json.dumps({
-            "toast": {"message": "Item cleared", "success": True, "redirect": "/stock#in-use"},
-            "refresh-banners": True
-        })
-        return resp
-    except Exception as e:
-        return HTMLResponse(str(e), status_code=400)
+# removed stability removal endpoint; we use /stock/packages/{id}/dispose instead

@@ -56,6 +56,43 @@
     if (e.target.matches('select[name="product_id"], input[name="quantity"]')) {
       checkFormValidity();
     }
+    // On product selection, fetch in-use status and show inline warning
+    if (e.target.matches('select[name="product_id"]')) {
+      const select = e.target;
+      const tr = select.closest('tr');
+      const pid = parseInt(select.value || '0', 10);
+      const panel = tr.querySelector('[data-inuse-warning]');
+      const detail = tr.querySelector('[data-inuse-detail]');
+      if (!panel) return;
+      if (!pid) {
+        panel.classList.add('hidden');
+        if (detail) detail.textContent = '';
+        return;
+      }
+      fetch(`/api/products/${pid}/in-use`)
+        .then(res => res.ok ? res.json() : { ok: false })
+        .then(data => {
+          if (!data || data.ok === false) {
+            panel.classList.add('hidden');
+            if (detail) detail.textContent = '';
+            return;
+          }
+          if (data.in_use) {
+            panel.classList.remove('hidden');
+            if (detail) {
+              const count = parseInt(data.count || 0, 10);
+              detail.textContent = count > 0 ? `${count} opened package${count === 1 ? '' : 's'} detected.` : '';
+            }
+          } else {
+            panel.classList.add('hidden');
+            if (detail) detail.textContent = '';
+          }
+        })
+        .catch(() => {
+          panel.classList.add('hidden');
+          if (detail) detail.textContent = '';
+        });
+    }
   });
 
   document.addEventListener('input', function(e) {

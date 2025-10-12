@@ -15,8 +15,9 @@ class ProductBase(BaseModel):
     storage_temp:      str = Field(..., min_length=1)
     description:       Optional[str] = None
     price:             float = 0
-    product_stability: int = None
+    product_stability: Optional[int] = None
     packages_only:     bool = False
+    allow_expiration:  bool = True
 
 class ProductCreate(ProductBase):
     """Schema for creating a new product"""
@@ -26,6 +27,7 @@ class ProductCreate(ProductBase):
 class ProductUpdate(BaseModel):
     """Schema for updating an existing product"""
     name:              Optional[str] = Field(None, min_length=1)
+    ref:               Optional[str] = Field(None, min_length=1)
     category_id:       Optional[int] = None
     department_id:     Optional[int] = None
     supplier:          Optional[str] = None
@@ -37,6 +39,7 @@ class ProductUpdate(BaseModel):
     price:             Optional[float] = None
     product_stability: Optional[int] = None
     packages_only:     Optional[bool] = None
+    allow_expiration:  Optional[bool] = None
 
 class ProductRead(ProductBase):
     """Schema for reading product data"""

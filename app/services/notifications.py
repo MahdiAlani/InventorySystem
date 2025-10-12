@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
@@ -7,13 +7,31 @@ from app.models.package import Package
 from app.core.utils import send_email
 from app.models.product import Product
 from app.models.lot import Lot
+from app.models.department import Department
 
 
-def _parse_emails(raw: str | None) -> list[str]:
-    """Return list of trimmed email addresses from a comma-/newline-separated string."""
+def _parse_emails(raw: str | list[str] | None) -> list[str]:
+    """Normalize department email configuration to a list of email strings.
+
+    Accepts either:
+    - a JSON list of emails (preferred storage in Department.email_list), or
+    - a comma/newline separated string (legacy), or
+    - None/empty.
+    """
     if not raw:
         return []
+
     parts: list[str] = []
+    if isinstance(raw, list):
+        for token in raw:
+            if token is None:
+                continue
+            cleaned = str(token).strip()
+            if cleaned:
+                parts.append(cleaned)
+        return parts
+
+    # Fallback: parse comma/newline separated string
     for token in raw.replace("\n", ",").split(","):
         cleaned = token.strip()
         if cleaned:
@@ -21,112 +39,182 @@ def _parse_emails(raw: str | None) -> list[str]:
     return parts
 
 
-def notify_expired_lots(db: Session) -> None:
-    """Mark expired *packages* as `expired` and send notification emails.
+def notify_daily_expiry_digest(db: Session) -> None:
+    """Send a single 09:00 digest per department for expired and expiring packages.
 
-    The function is idempotent: only packages currently in *stock* and whose
-    expiry date has passed trigger a notification; once processed they are
-    moved to `expired` status so subsequent runs skip them.
+    - Expired: packages that were still marked stock with expiration_date <= today.
+    - Expiring soon: packages in stock with expiration_date in (today, today+30].
+    After sending, mark expired packages as PackageStatus.expired to avoid repeats.
     """
-
     today = date.today()
+    soon_cutoff = today + timedelta(days=30)
 
-    # Select packages in stock whose expiry date is today or before.
-    expired_pkgs: list[Package] = (
+    # Expired in-stock packages (to be marked expired after notification)
+    expired_q = (
         db.query(Package)
-        .filter(Package.status == PackageStatus.stock)
-        .filter(Package.expiration_date.is_not(None))
-        .filter(Package.expiration_date <= today)
-        .all()
+        .join(Lot, Package.lot_id == Lot.id)
+        .join(Product, Lot.product_id == Product.id)
+        .outerjoin(Department, Product.department_id == Department.id)
+        .filter(
+            Package.status == PackageStatus.stock,
+            Package.expiration_date.is_not(None),
+            Package.expiration_date <= today,
+        )
     )
+    expired_pkgs: list[Package] = expired_q.all()
 
-    if not expired_pkgs:
+    # Expiring soon in-stock packages
+    expiring_q = (
+        db.query(Package)
+        .join(Lot, Package.lot_id == Lot.id)
+        .join(Product, Lot.product_id == Product.id)
+        .outerjoin(Department, Product.department_id == Department.id)
+        .filter(
+            Package.status == PackageStatus.stock,
+            Package.units_remaining > 0,
+            Package.expiration_date.is_not(None),
+            Package.expiration_date > today,
+            Package.expiration_date <= soon_cutoff,
+        )
+    )
+    expiring_pkgs: list[Package] = expiring_q.all()
+
+    if not expired_pkgs and not expiring_pkgs:
         return
 
-    # Group packages by (product, lot) for coherent emails.
+    # Group per department to send a single email each
     from collections import defaultdict
 
-    grouped: dict[tuple[int, int], list[Package]] = defaultdict(list)
-    for pkg in expired_pkgs:
-        grouped[(pkg.lot.product_id, pkg.lot_id)].append(pkg)
+    def dept_key_for(pkg: Package) -> int | None:
+        prod = pkg.lot.product
+        return prod.department_id
 
-    for (product_id, lot_id), pkgs in grouped.items():
-        product: Product = pkgs[0].lot.product  # shared across group
-        lot_serial: str = pkgs[0].lot.serial
+    by_dept_expired: dict[int | None, list[Package]] = defaultdict(list)
+    by_dept_expiring: dict[int | None, list[Package]] = defaultdict(list)
+    for p in expired_pkgs:
+        by_dept_expired[dept_key_for(p)].append(p)
+    for p in expiring_pkgs:
+        by_dept_expiring[dept_key_for(p)].append(p)
 
-        emails: list[str] = []
-        if product.department:
-            emails = _parse_emails(product.department.email_list)
+    processed_expired: list[Package] = []
 
-        if not emails:
-            continue  # No recipients configured – skip
+    for dept_id in set(list(by_dept_expired.keys()) + list(by_dept_expiring.keys())):
+        expired_list = by_dept_expired.get(dept_id, [])
+        expiring_list = by_dept_expiring.get(dept_id, [])
 
-        package_lines = "\n".join(p.barcode for p in pkgs)
-        subjet_exp = pkgs[0].expiration_date.isoformat() if pkgs[0].expiration_date else "Unknown"
-        subject = f"[Inventory] Lot {lot_serial} of {product.name} has expired"
-        body = (
-            f"Product: {product.name}\n"
-            f"Lot: {lot_serial}\n"
-            f"Expiry date: {subjet_exp}\n\n"
-            f"The following package barcodes are now expired:\n{package_lines}\n\n"
-            "Please ensure they are removed from circulation."
-        )
+        # Resolve recipients
+        recipients: list[str] = []
+        dept = None
+        if dept_id is not None:
+            dept = db.get(Department, dept_id)
+            if dept:
+                recipients = _parse_emails(dept.email_list)
+
+        if not recipients:
+            continue  # skip departments with no recipients
+
+        # Build body
+        lines: list[str] = []
+        lines.append(f"Date: {today.isoformat()}\n")
+        if expired_list:
+            lines.append("Expired packages:")
+            # Group by product/lot for readability
+            from collections import defaultdict as dd
+            grp: dict[tuple[str, str], list[Package]] = dd(list)
+            for p in expired_list:
+                prod = p.lot.product
+                grp[(prod.name, p.lot.serial)].append(p)
+            for (prod_name, lot_serial), items in sorted(grp.items()):
+                for pkg in items:
+                    exp = pkg.expiration_date.isoformat() if pkg.expiration_date else ""
+                    lines.append(f"- {prod_name} | Lot {lot_serial} | Pkg {pkg.barcode} | Exp {exp}")
+            lines.append("")
+        if expiring_list:
+            lines.append("Expiring soon (<= 30 days):")
+            from collections import defaultdict as dd
+            grp2: dict[tuple[str, str], list[Package]] = dd(list)
+            for p in expiring_list:
+                prod = p.lot.product
+                grp2[(prod.name, p.lot.serial)].append(p)
+            for (prod_name, lot_serial), items in sorted(grp2.items()):
+                for pkg in items:
+                    exp = pkg.expiration_date.isoformat() if pkg.expiration_date else ""
+                    lines.append(f"- {prod_name} | Lot {lot_serial} | Pkg {pkg.barcode} | Exp {exp}")
+
+        subject = "[Inventory] Expired and Expiring Packages Digest"
+        body = "\n".join(lines).strip()
 
         try:
-            send_email(emails, subject, body)
+            send_email(recipients, subject, body)
         except Exception as exc:
-            print(f"Error sending expiry email for lot {lot_id}: {exc}")
+            print(f"Error sending expiry digest for department {dept_id}: {exc}")
+        else:
+            # For successfully sent emails, mark expired packages as expired
+            for p in expired_list:
+                p.status = PackageStatus.expired
+            processed_expired.extend(expired_list)
+
+    if processed_expired:
+        db.commit()
+
+
+def notify_daily_low_stock(db: Session) -> None:
+    """Send a single 09:00 digest per department listing products at/below threshold.
+
+    Uses unopened package count (full, unreserved) to compare against reorder_threshold.
+    """
+    products = db.query(Product).all()
+
+    # Compute unopened counts per product
+    unopened_by_product: dict[int, int] = {}
+    for product in products:
+        if (product.reorder_threshold or 0) <= 0:
+            continue
+        unopened_count: int = (
+            db.query(func.count(Package.id))
+            .join(Lot, Package.lot_id == Lot.id)
+            .filter(
+                Lot.product_id == product.id,
+                Package.status == PackageStatus.stock,
+                Package.reserved_by_id.is_(None),
+                Package.units_remaining == product.units_per_package,
+            )
+            .scalar()
+            or 0
+        )
+        if unopened_count <= (product.reorder_threshold or 0):
+            unopened_by_product[product.id] = unopened_count
+
+    if not unopened_by_product:
+        return
+
+    # Group per department
+    from collections import defaultdict
+    dept_products: dict[int | None, list[Product]] = defaultdict(list)
+    for p in products:
+        if p.id in unopened_by_product:
+            dept_products[p.department_id].append(p)
+
+    today = date.today().isoformat()
+    for dept_id, prods in dept_products.items():
+        recipients: list[str] = []
+        dept = None
+        if dept_id is not None:
+            dept = db.get(Department, dept_id)
+            if dept:
+                recipients = _parse_emails(dept.email_list)
+        if not recipients:
             continue
 
-        # Mark processed packages as expired
-        for p in pkgs:
-            p.status = PackageStatus.expired
-
-    db.commit()
-
-
-def notify_low_stock(db: Session, product: Product) -> None:
-    """Send notification when product stock falls below reorder threshold.
-    
-    This is called after stock movements that reduce available units.
-    """
-    if product.reorder_threshold <= 0:
-        return  # Skip if threshold not configured
-
-    # Count total available units (unopened packages)
-    unopened_count: int = (
-        db.query(func.count(Package.id))
-        .join(Lot, Package.lot_id == Lot.id)
-        .filter(
-            Lot.product_id == product.id,
-            Package.status == PackageStatus.stock,
-            Package.reserved_by_id.is_(None),
-            Package.units_remaining == product.units_per_package,
-        )
-        .scalar()
-        or 0
-    )
-
-    if unopened_count > product.reorder_threshold:
-        return  # Still above threshold
-
-    emails: list[str] = []
-    if product.department:
-        emails = _parse_emails(product.department.email_list)
-
-    if not emails:
-        return  # No recipients configured
-
-    subject = f"[Inventory] Low stock alert for {product.name}"
-    body = (
-        f"Product: {product.name}\n"
-        f"Reference: {product.ref}\n"
-        f"Current unopened packages: {unopened_count}\n"
-        f"Reorder threshold: {product.reorder_threshold}\n\n"
-        "Please reorder this product soon."
-    )
-
-    try:
-        send_email(emails, subject, body)
-    except Exception as exc:
-        print(f"Error sending low stock email for product {product.id}: {exc}") 
+        lines: list[str] = [f"Date: {today}", "Low stock items (at/below threshold):"]
+        for p in sorted(prods, key=lambda x: x.name.lower()):
+            count = unopened_by_product.get(p.id, 0)
+            lines.append(
+                f"- {p.name} (Ref {p.ref}): unopened={count}, threshold={p.reorder_threshold}"
+            )
+        subject = "[Inventory] Low Stock Digest"
+        body = "\n".join(lines).strip()
+        try:
+            send_email(recipients, subject, body)
+        except Exception as exc:
+            print(f"Error sending low stock digest for department {dept_id}: {exc}")

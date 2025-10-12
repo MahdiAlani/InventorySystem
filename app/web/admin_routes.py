@@ -114,7 +114,6 @@ def admin_page(
         user_lookup[u.id] = full if full else u.email
     
     context = get_base_template_context(user, request=request)
-    from datetime import date as _date
     context.update({
         "users": users,
         "products": products,
@@ -125,7 +124,6 @@ def admin_page(
         "packages": packages,
         "user_lookup": user_lookup,
         "user_roles": [role.value for role in UserRole],
-        "today": _date.today(),
     })
     
     return templates.TemplateResponse("admin.html", context)
@@ -208,7 +206,7 @@ def export_products_csv(
     headers = [
         "id", "name", "ref", "supplier", "reorder_threshold", "units_per_package",
         "category_id", "category_name", "department_id", "department_name", "uom_id", "uom_label", "storage_temp",
-        "description", "price", "created_at", "updated_at"
+        "description", "price", "packages_only", "allow_expiration", "product_stability", "created_at", "updated_at"
     ]
     rows: list[list[str]] = []
     for p in products:
@@ -231,6 +229,9 @@ def export_products_csv(
             p.storage_temp,
             p.description or '',
             f"{p.price:.2f}" if p.price is not None else "",
+            'true' if getattr(p, 'packages_only', False) else 'false',
+            'true' if getattr(p, 'allow_expiration', True) else 'false',
+            str(getattr(p, 'product_stability', '') or ''),
             p.created_at.isoformat() if p.created_at else '',
             p.updated_at.isoformat() if p.updated_at else '',
         ])
@@ -1316,6 +1317,8 @@ def product_create(
     description: str | None = Form(None),
     price: float = Form(0),
     packages_only: str | None = Form(None),
+    allow_expiration: str | None = Form(None),
+    product_stability: str | None = Form(None),
 ):
     """Create a new product."""
 
@@ -1323,6 +1326,13 @@ def product_create(
 
 
     try:
+        # Optional stability days (blank => None)
+        if product_stability is not None:
+            s = str(product_stability).strip()
+            stability_val = int(s) if s else None
+        else:
+            stability_val = None
+
         payload = ProductCreate(
             name=name,
             ref=ref,
@@ -1336,6 +1346,8 @@ def product_create(
             description=description,
             price=price,
             packages_only=bool(packages_only),
+            allow_expiration=bool(allow_expiration),
+            product_stability=stability_val,
         )
         create_product_service(payload, db)
         return toast_response("Product created successfully!", redirect="/admin#products")
@@ -1387,9 +1399,10 @@ def product_update(
     uom_id: int = Form(...),
     storage_temp: str = Form(...),
     description: str | None = Form(None),
-    price: str | None = Form(None),
+    price: float = Form(0.0),
     product_stability: str | None = Form(None),
     packages_only: str | None = Form(None),
+    allow_expiration: str | None = Form(None),
     department_id: Optional[str] = Form(None),
 ):
     """Update product."""
@@ -1397,24 +1410,14 @@ def product_update(
     try:
         # Load current to detect no-op
         product = get_product_service(product_id, db)
-        # Parse possibly-empty values safely
-        def _to_int(val):
-            if val is None:
-                return None
-            s = str(val).strip()
-            if s == "":
-                return None
-            return int(s)
-        def _to_float(val):
-            if val is None:
-                return None
-            s = str(val).strip()
-            if s == "":
-                return None
-            return float(s)
 
-        price_val = _to_float(price)
-        stability_val = _to_int(product_stability)
+        # Safely parse optional product_stability (blank => keep current)
+        if product_stability is None:
+            new_product_stability = product.product_stability
+        else:
+            s = str(product_stability).strip()
+            new_product_stability = int(s) if s else product.product_stability
+
         changed = (
             product.name != name or
             product.category_id != category_id or
@@ -1424,9 +1427,10 @@ def product_update(
             product.supplier != supplier or
             product.units_per_package != units_per_package or
             (product.description or "") != (description or "") or
-            (product.price if product.price is not None else None) != price_val or
-            product.product_stability != stability_val or
+            (product.price or 0.0) != (float(price) if price is not None else 0.0) or
+            (product.product_stability or None) != (new_product_stability or None) or
             (product.packages_only or False) != bool(packages_only) or
+            (product.allow_expiration or False) != bool(allow_expiration) or
             product.department_id != dept_id
         )
 
@@ -1442,9 +1446,10 @@ def product_update(
             supplier=supplier,
             units_per_package=units_per_package,
             description=description,
-            price=price_val,
-            product_stability=stability_val,
+            price=float(price) if price is not None else None,
+            product_stability=new_product_stability,
             packages_only=bool(packages_only),
+            allow_expiration=bool(allow_expiration),
             department_id=dept_id,
         )
         update_product_service(product_id, update_data, db)

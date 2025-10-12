@@ -1,45 +1,50 @@
-# pip install msal requests
-import os, msal, requests
+import os
+import smtplib
+import ssl
+from email.message import EmailMessage
+from dotenv import load_dotenv
 from app.models.package import Package
 from app.models.lot import Lot
 from app.models.transaction_line import TransactionLine
 from app.models.product import Product
 
+SMTP_SERVER = "smtp.gmail.com"
+SMTP_PORT_SSL = 465  # SSL
 
-TENANT = os.getenv("AZURE_TENANT_ID")
-CLIENT = os.getenv("AZURE_CLIENT_ID")
-SECRET = os.getenv("AZURE_CLIENT_SECRET")
-SENDER = os.getenv("SMTP_EMAIL")  # the mailbox to send as
+# Support both names to match .env and .env.example variants
+# Load .env early so getenv works even if the process wasn't launched with envs set
+load_dotenv(override=True)
+EMAIL_ADDRESS = os.getenv("GMAIL_ADDRESS")
+APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD")
+
 
 def send_email(to_addrs: list[str], subject: str, body: str):
-    print(f"send_email to {to_addrs} subj {subject}\n{body}")
-    # if not all([TENANT, CLIENT, SECRET, SENDER]):
-    #     raise RuntimeError("Missing AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, or SMTP_EMAIL")
+    """Send a plaintext email to one or more recipients via Gmail SMTP.
 
-    # app = msal.ConfidentialClientApplication(
-    #     CLIENT, authority=f"https://login.microsoftonline.com/{TENANT}",
-    #     client_credential=SECRET
-    # )
-    # token = app.acquire_token_for_client(["https://graph.microsoft.com/.default"])
-    # if "access_token" not in token:
-    #     raise RuntimeError(f"Auth failed: {token}")
+    Requires environment variables:
+    - GMAIL_ADDRESS (or DEFAULT_GMAIL_ADDRESS)
+    - GMAIL_APP_PASSWORD (or DEFAULT_GMAIL_APP_PASSWORD)
+    """
+    if not EMAIL_ADDRESS or not APP_PASSWORD:
+        raise RuntimeError(
+            "Missing email credentials: set GMAIL_ADDRESS and GMAIL_APP_PASSWORD (or DEFAULT_* variants)."
+        )
 
-    # msg = {
-    #     "message": {
-    #         "subject": subject,
-    #         "body": {"contentType": "Text", "content": body},
-    #         "from": {"emailAddress": {"address": SENDER}},
-    #         "toRecipients": [{"emailAddress": {"address": a}} for a in to_addrs],
-    #     },
-    #     "saveToSentItems": True,
-    # }
-    # r = requests.post(
-    #     f"https://graph.microsoft.com/v1.0/users/{SENDER}/sendMail",
-    #     headers={"Authorization": "Bearer " + token["access_token"]},
-    #     json=msg, timeout=30
-    # )
-    # if r.status_code != 202:
-    #     raise RuntimeError(f"Graph send failed: {r.status_code} {r.text}")
+    if isinstance(to_addrs, str):
+        to_addrs = [to_addrs]
+    if not to_addrs:
+        raise ValueError("to_addrs must contain at least one recipient")
+
+    msg = EmailMessage()
+    msg["From"] = EMAIL_ADDRESS
+    msg["To"] = ", ".join(to_addrs)
+    msg["Subject"] = subject
+    msg.set_content(body)
+
+    context = ssl.create_default_context()
+    with smtplib.SMTP_SSL(SMTP_SERVER, SMTP_PORT_SSL, context=context) as smtp:
+        smtp.login(EMAIL_ADDRESS, APP_PASSWORD)
+        smtp.send_message(msg)
 
 
 PRINTER_NAME = r"ZDesigner ZD220-203dpi ZPL"

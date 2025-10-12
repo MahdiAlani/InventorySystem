@@ -17,11 +17,12 @@ router = APIRouter(prefix="/products", tags=["products"])
 @router.get("", response_model=list[ProductRead])
 def list_products(
     name: str | None = None,
+    ref: str | None = None,
     supplier: str | None = None,
     category_id: int | None = None,
     db: Session = Depends(get_db),
 ):
-    return list_products_service(name, supplier, category_id, db)
+    return list_products_service(name, ref, supplier, category_id, db)
 
 # Create a product
 @router.post("", response_model=ProductRead, status_code=status.HTTP_201_CREATED)

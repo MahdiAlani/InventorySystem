@@ -71,20 +71,3 @@ window.__preventNoopPanelSubmit = function (evt) {
   }
   return true;
 }
-
-// Avoid banner flash on load: attach dismissal timestamps to the /banners HTMX request
-document.body.addEventListener('htmx:configRequest', (evt) => {
-  const elt = evt.detail?.elt;
-  // Only attach for the banners container fetch
-  if (!(elt && elt.id === 'global-banners-container')) return;
-  try {
-    // Only expiring-soon banner is dismissible; expired is never dismissible
-    const expSoonTs = localStorage.getItem('dismiss_expiring_banner');
-    const stabTs = localStorage.getItem('dismiss_stability_banner');
-    if (!evt.detail.headers) evt.detail.headers = {};
-    if (expSoonTs) evt.detail.headers['X-Dismiss-Expiring-TS'] = expSoonTs;
-    if (stabTs) evt.detail.headers['X-Dismiss-Stability-TS'] = stabTs;
-  } catch (_) {
-    // no-op if storage unavailable
-  }
-});

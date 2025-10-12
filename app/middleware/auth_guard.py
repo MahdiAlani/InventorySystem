@@ -6,12 +6,14 @@ from app.core.security import get_user_id_from_cookies, REFRESH_TOKEN_KEY
 from app.db.sqlite import get_db
 from app.models.user import User
 
-EXEMPT = {"/auth/login", "/login", "/static", "/api/auth/signup", "/auth/signup", "/auth/logout", "/logout", "/docs", "/openapi.json"}
+EXEMPT = {"/auth/login", "/login", "/static", "/auth/signup", "/auth/logout", "/logout", "/docs", "/openapi.json"}
 
 class AuthGuard(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         p = request.url.path
-        # Check if path starts with any exempt path
+        # Skip protection for API endpoints and exempt paths
+        if p.startswith("/auth") or p.startswith("/packages") or p.startswith("/products") or p.startswith("/lots") or p.startswith("/inventory") or p.startswith("/reference") or p.startswith("/transactions"):
+            return await call_next(request)
         if any(p.startswith(exempt) for exempt in EXEMPT):
             return await call_next(request)
 

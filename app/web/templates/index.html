@@ -11,7 +11,34 @@
 <div class="py-10">
   <div class="mx-auto max-w-7xl px-6 space-y-8">
 
-    {# Global banners now loaded via base template #}
+    <!-- pending checkout banners -->
+    {% if pending and pending|length > 0 %}
+    <section class="space-y-2">
+      {% for tx in pending %}
+      <div class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-md border border-yellow-300 bg-yellow-50">
+        <p class="text-sm text-yellow-800">
+          {% with product_names = [] %}
+          {% for line in tx.transaction_lines %}
+            {% if line.package and line.package.lot and line.package.lot.product %}
+              {% set _ = product_names.append(line.package.lot.product.name) %}
+            {% endif %}
+          {% endfor %}
+
+          Check-out: {{ product_names[:3] | join(', ') }}
+          {% if product_names|length > 3 %}
+            and {{ product_names|length - 3 }} more
+          {% endif %}
+           will expire in {{ tx.minutes_left }} minute{{ 's' if tx.minutes_left != 1 else '' }}.
+          {% endwith %}
+        </p>
+        <div class="flex gap-3">
+          <a href="/check-out/pick?checkout_id={{ tx.id }}" class="text-sm font-medium text-blue-600 hover:underline">Resume</a>
+          <a hx-get="/check-out/cancel?checkout_id={{ tx.id }}" hx-target="closest div" hx-swap="outerHTML" class="text-sm font-medium text-red-600 hover:underline">Cancel</a>
+        </div>
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
 
     <!-- quick actions -->
     <section class="flex flex-wrap gap-4">

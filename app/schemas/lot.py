@@ -1,12 +1,14 @@
 from typing import Optional
 
 from pydantic import BaseModel, Field, ConfigDict
+from datetime import date
 
 class LotBase(BaseModel):
     """Base schema for Lot with common attributes"""
     serial:              str = Field(..., min_length=1)
     product_id:          int
     storage_location_id: int
+    expiration_date:   date | None = None
 
 
 class LotCreate(LotBase):
@@ -18,6 +20,7 @@ class LotUpdate(BaseModel):
     serial:             Optional[str] = Field(None, min_length=1)
     product_id:         Optional[int] = None
     storage_location_id: Optional[int] = None
+    expiration_date: Optional[date] = None
 
 
 class LotRead(LotBase):

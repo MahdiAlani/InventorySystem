@@ -33,8 +33,13 @@ def create_lot(data: LotCreate, db: Session = Depends(get_db)):
     if not storage_location:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage location not found")
 
-    # Check if the lot already exists
-    if db.get(Lot, data.serial):
+    # Check if the lot already exists for the same product by (product_id, serial)
+    exists = (
+        db.query(Lot)
+        .filter(Lot.product_id == data.product_id, Lot.serial == data.serial)
+        .first()
+    )
+    if exists:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Lot already exists")
 
     lot = Lot(**data.model_dump())

@@ -10,7 +10,7 @@ class CheckInLine(BaseModel):
     lot_number:          Optional[str] = None
     quantity:            int = Field(..., gt=0)
     storage_location_id: int = Field(..., gt=0)
-    expiration_date:     Optional[date] = None
+    expiration_date:     Optional[date] = Field(default=None, alias="expiration")
     temp_on_arrival:     Optional[str] = None
     
     # Additional flexible fields for varying product requirements
@@ -20,6 +20,7 @@ class CheckInLine(BaseModel):
 class CheckInBatch(BaseModel):
     note: Optional[str] = Field(None, max_length=200)
     lines: List[CheckInLine]
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class CheckInResponse(BaseModel):

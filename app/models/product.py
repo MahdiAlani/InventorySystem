@@ -21,6 +21,8 @@ class Product(Base, PKMixin, TimestampMixin):
     product_stability: Mapped[int | None] = mapped_column(Integer)
     # If true, this product is handled strictly as whole packages for operations
     packages_only:     Mapped[bool]       = mapped_column(Boolean, nullable=False, default=False)
+    # If false, this product does not use/allow an expiration date
+    allow_expiration:  Mapped[bool]       = mapped_column(Boolean, nullable=False, default=True)
     # Comma-separated list of email addresses to notify when lots for this product expire
     email_list:        Mapped[str | None] = mapped_column(Text, nullable=True)
 

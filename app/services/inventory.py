@@ -2,11 +2,12 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 from datetime import datetime, timedelta, timezone
 
-from app.core.utils import send_email
 from app.schemas.check_in import CheckInBatch
 from app.schemas.check_out import (
     CheckoutRequest,
     CheckoutConfirmRequest,
+    CheckoutScanRequest,
+    CheckoutScanResponse,
 )
 from app.models import (
     Product,
@@ -20,12 +21,10 @@ from app.models import (
 from app.models.enums import PackageStatus, TxType, TransactionStatus
 from app.core.security import NotFoundError
 from app.models.user import User
-from app.services.notifications import notify_low_stock
 
 # -------------------------------------------------
 # Stock utilities
 # -------------------------------------------------
-
 
 def list_product_stock(db: Session) -> list[dict]:
     """Return per-product stock summary.
@@ -105,8 +104,9 @@ def list_stock_by_category(db: Session) -> list[dict]:
                 or 0
             )
 
-            # expiry flags (consider only in-stock, non-empty packages)
-            expiries = (
+            # Expiring soon: any in-stock package (with remaining units) has an expiration within 30 days (and in the future)
+            # Expired: any in-stock package (with remaining units) has expiration_date <= today
+            exp_q = (
                 db.query(Package.expiration_date)
                 .join(Lot, Package.lot_id == Lot.id)
                 .filter(
@@ -115,18 +115,20 @@ def list_stock_by_category(db: Session) -> list[dict]:
                     Package.units_remaining > 0,
                     Package.expiration_date.isnot(None),
                 )
-                .all()
             )
-            dates = [d[0] for d in expiries if d[0] is not None]
+            dates = [d[0] for d in exp_q.all() if d[0] is not None]
+            today = date.today()
             soon = False
-            any_expired = False
+            expired_flag = False
             if dates:
-                today = date.today()
-                horizon = today + timedelta(days=7)
-                # expired if any package has expiration < today
-                any_expired = any(dt < today for dt in dates)
-                # expiring soon if any package has expiration between today and horizon inclusive
-                soon = any((dt >= today and dt <= horizon) for dt in dates)
+                # Compute earliest future expiration
+                future_dates = [d for d in dates if d > today]
+                if future_dates:
+                    earliest_future = min(future_dates)
+                    delta = earliest_future - today
+                    soon = 0 < delta.days <= 30
+                # Any expired in-stock packages
+                expired_flag = any(d <= today for d in dates)
 
             group_products.append(
                 {
@@ -136,7 +138,7 @@ def list_stock_by_category(db: Session) -> list[dict]:
                     "reorder_threshold": prod.reorder_threshold,
                     "unopened": unopened_count,
                     "expiring": soon,
-                    "expired": any_expired,
+                    "expired": expired_flag,
                 }
             )
 
@@ -328,51 +330,69 @@ def prepare_checkout(
         # Otherwise it's number of units.
         qty_needed = line.quantity
 
-        # Query candidate packages for this product, order FIFO + opened first.
-        base_q = _query_available_packages(db).filter(Lot.product_id == line.product_id)
-        # ORDER BY opened-first, expiration date, seq (FIFO)
-        candidates = (
-            base_q.order_by(
-                (Package.units_remaining < product.units_per_package).desc(),  # opened first
-                Package.expiration_date.asc(),
-                Package.seq.asc(),
+        if getattr(product, "allow_expiration", True):
+            # For expiring products, auto-allocate FIFO (as before)
+            base_q = _query_available_packages(db).filter(Lot.product_id == line.product_id)
+            candidates = (
+                base_q.order_by(
+                    (Package.units_remaining < product.units_per_package).desc(),  # opened first
+                    Package.expiration_date.asc(),
+                    Package.seq.asc(),
+                )
+                .all()
             )
-            .all()
-        )
 
-        for pkg in candidates:
-            if qty_needed <= 0:
-                break
+            for pkg in candidates:
+                if qty_needed <= 0:
+                    break
 
-            if getattr(product, "packages_only", False):
-                # Take whole packages only
-                take_units = pkg.units_remaining  # consume full package
-                qty_needed -= 1
-            else:
-                take_units = min(pkg.units_remaining, qty_needed)
-                qty_needed -= take_units
+                if getattr(product, "packages_only", False):
+                    # Take whole packages only
+                    take_units = pkg.units_remaining  # consume full package
+                    qty_needed -= 1
+                else:
+                    take_units = min(pkg.units_remaining, qty_needed)
+                    qty_needed -= take_units
 
-            # Mark reservation
-            pkg.reserved_by_id = user.id
-            pkg.reserved_at = datetime.utcnow()
+                # Mark reservation
+                pkg.reserved_by_id = user.id
+                pkg.reserved_at = datetime.utcnow()
 
-            picked_packages.append((pkg, take_units))
+                picked_packages.append((pkg, take_units))
 
-            # Add a TransactionLine for this package
-            line = TransactionLine(
-                transaction=checkout_tx,
-                package=pkg,
-                quantity_change=1 if getattr(product, "packages_only", False) else take_units,
+                # Add a TransactionLine for this package
+                db.add(
+                    TransactionLine(
+                        transaction=checkout_tx,
+                        package=pkg,
+                        quantity_change=1 if getattr(product, "packages_only", False) else take_units,
+                    )
+                )
+
+            if qty_needed > 0:
+                raise ValueError(
+                    f"Insufficient stock for {product.name}."
+                )
+        else:
+            # For non-expiring products, create a single flexible placeholder line representing
+            # the full requested quantity (packages count for packages_only, units otherwise).
+            placeholder_pkg = (
+                _query_available_packages(db)
+                .filter(Lot.product_id == line.product_id)
+                .order_by(Package.seq.asc())
+                .first()
             )
-            # If product has a stability window, assign per withdrawal units
-            if product.product_stability:
-                # stability measured in whole days from now
-                line.stability_expires_at = datetime.utcnow() + timedelta(days=product.product_stability)
-            db.add(line)
+            if not placeholder_pkg:
+                raise ValueError(f"Insufficient stock for {product.name}.")
 
-        if qty_needed > 0:
-            raise ValueError(
-                f"Insufficient stock for {product.name}."
+            # Do NOT reserve the placeholder package to avoid blocking others; this line will
+            # be re-assigned/split upon scanning actual packages.
+            db.add(
+                TransactionLine(
+                    transaction=checkout_tx,
+                    package=placeholder_pkg,
+                    quantity_change=qty_needed,
+                )
             )
 
     # Commit reservation so other sessions see it.
@@ -401,20 +421,18 @@ def finalize_checkout(
     if tx.user_id != user.id:
         raise ValueError("Checkout belongs to a different user")
     
-    # Validate that none of the packages have expired since reservation
+    # Safety: prevent finalization if any package is expired for products that use expiration
     from datetime import date as _date
+    today = _date.today()
     for line in tx.transaction_lines:
         pkg = line.package
-        if pkg is None:
-            continue
-        if pkg.status == PackageStatus.expired:
-            raise ValueError(f"Package {pkg.barcode} is expired and cannot be checked out.")
-        if pkg.expiration_date is not None and pkg.expiration_date < _date.today():
-            raise ValueError(f"Package {pkg.barcode} is expired and cannot be checked out.")
+        prod = pkg.lot.product
+        if getattr(prod, "allow_expiration", True) and pkg.expiration_date is not None:
+            if pkg.expiration_date <= today:
+                raise ValueError(
+                    f"Package {pkg.barcode} is expired and cannot be checked out. Please restart checkout."
+                )
 
-    # Update the transaction status to completed
-    tx.status = TransactionStatus.completed
-    
     # Go through the transaction lines and deduct the units from the packages
     for line in tx.transaction_lines:
         pkg = line.package
@@ -429,11 +447,10 @@ def finalize_checkout(
         pkg.reserved_by_id = None
         pkg.reserved_at = None
 
-    # Check if any products need reorder alerts
-    affected_products = {line.package.lot.product for line in tx.transaction_lines}
-    for product in affected_products:
-        send_email(["thenigerianchicken@gmail.com"], "Test", "test email to you!")
-        notify_low_stock(db, product)
+    # Update the transaction status to completed now that mutations succeeded
+    tx.status = TransactionStatus.completed
+
+    # Reorder alerts are handled by the daily 09:00 digest; no immediate emails here
 
     db.commit()
     db.refresh(tx)
@@ -444,17 +461,25 @@ def finalize_checkout(
 
 def _query_available_packages(db: Session):
     """Base query for packages that are in-stock and not reserved."""
+    # Exclude expired packages for products that use expiration dates.
+    # Allow packages for products that do not use expiration (allow_expiration == False)
+    # or where an expiration date is not set.
+    # Use local calendar date for comparisons to match other expiry logic
+    from datetime import date as _date
+    today = _date.today()
     return (
         db.query(Package)
         .join(Lot, Package.lot_id == Lot.id)
+        .join(Product, Lot.product_id == Product.id)
         .filter(
             Package.status == PackageStatus.stock,
             Package.units_remaining > 0,
             Package.reserved_by_id.is_(None),
-            # Do not offer expired packages for checkout
+            # Keep only non-expired when expiration is applicable
             or_(
+                Product.allow_expiration.is_(False),
                 Package.expiration_date.is_(None),
-                Package.expiration_date >= func.date(func.current_date()) if hasattr(func, 'current_date') else Package.expiration_date >= func.date(func.now())
+                Package.expiration_date > today,
             ),
         )
     )
@@ -548,149 +573,222 @@ def cancel_pending_checkout(db: Session, user: User, checkout_id: int):
     db.refresh(tx)
     return tx
 
+
 # -------------------------------------------------
-# Expiry banner helpers
+# Scan-based allocation for non-expiring products (and general targeted picking)
 # -------------------------------------------------
 
-def get_expiry_counts(db: Session, days: int = 7) -> dict:
-    """Return counts for expired and expiring (within *days*, default 7) packages.
+def apply_scan_to_checkout(db: Session, user: User, req: CheckoutScanRequest) -> CheckoutScanResponse:
+    """Allocate units from a specifically scanned package for a pending checkout.
 
-    Only considers packages that are in stock (status==stock) with units_remaining>0 and
-    have a non-null expiration_date.
-    Returns dict: {"expired": int, "expiring": int}
+    Rules:
+    - Checkout must be pending and belong to the user.
+    - Package must belong to the requested product and be available.
+    - For packages_only products, a single scan allocates the whole package (as 1 unit at product level).
+    - For unit-based products, allocate up to the requested units but not exceeding the package's remaining units
+      minus any units already allocated on this checkout from the same package.
+    - Creates or updates a TransactionLine on the pending checkout.
     """
-    from datetime import date, timedelta
-    today = date.today()
-    horizon = today + timedelta(days=days)
+    # Validate checkout
+    tx: Transaction | None = db.get(Transaction, req.checkout_id)
+    if not tx or tx.type != TxType.check_out:
+        raise NotFoundError("Checkout not found")
+    if tx.status != TransactionStatus.pending:
+        raise ValueError("Checkout is not pending")
+    if tx.user_id != user.id:
+        raise ValueError("Checkout belongs to a different user")
 
-    # Expired: expiration_date < today
-    expired_q = (
-        db.query(func.count(Package.id))
-        .join(Lot, Package.lot_id == Lot.id)
-        .filter(
-            Package.status == PackageStatus.stock,
-            Package.units_remaining > 0,
-            Package.expiration_date.isnot(None),
-            Package.expiration_date < today,
-        )
-    )
-    expired = expired_q.scalar() or 0
+    # Validate product
+    product: Product | None = db.get(Product, req.product_id)
+    if not product:
+        raise NotFoundError("Product not found")
 
-    # Expiring: today <= expiration_date <= horizon
-    expiring_q = (
-        db.query(func.count(Package.id))
-        .join(Lot, Package.lot_id == Lot.id)
-        .filter(
-            Package.status == PackageStatus.stock,
-            Package.units_remaining > 0,
-            Package.expiration_date.isnot(None),
-            Package.expiration_date >= today,
-            Package.expiration_date <= horizon,
-        )
-    )
-    expiring = expiring_q.scalar() or 0
+    # Find package by barcode
+    pkg: Package | None = db.query(Package).filter(Package.barcode == req.barcode).one_or_none()
+    if not pkg:
+        raise NotFoundError("Package not found")
+    if pkg.lot.product_id != product.id:
+        raise ValueError("Scanned package is not for the requested product")
 
-    return {"expired": expired, "expiring": expiring}
+    # Check availability constraints
+    from datetime import date as _date
+    today = _date.today()
+    if pkg.status != PackageStatus.stock:
+        raise ValueError("Package not in stock")
+    if pkg.units_remaining <= 0:
+        raise ValueError("No units remaining in package")
+    if getattr(product, "allow_expiration", True) and pkg.expiration_date is not None and pkg.expiration_date <= today:
+        raise ValueError("Package is expired and cannot be checked out")
+    if pkg.reserved_by_id and pkg.reserved_by_id != user.id:
+        raise ValueError("Package is reserved by another user")
 
+    # For non-expiring products, keep a flexible placeholder line representing remaining required.
+    # On each scan, convert part of that placeholder into a concrete reserved line and reduce the placeholder.
+    placeholder_line = None
+    if not getattr(product, "allow_expiration", True):
+        for ln in tx.transaction_lines:
+            if ln.package and ln.package.lot and ln.package.lot.product_id == product.id:
+                # Placeholder is identified as an unreserved package reference for a non-expiring product
+                if ln.package.reserved_by_id is None:
+                    placeholder_line = ln
+                    break
 
-# -------------------------------------------------
-# Stability (per withdrawal unit) helpers
-# -------------------------------------------------
+    # Determine how many units to allocate for this scan
+    packages_only = getattr(product, "packages_only", False)
 
-def get_stability_counts(db: Session) -> dict:
-    """Return counts of stability-expiring-today and stability-expired lines.
+    # Existing line for this package within the checkout, if any (post placeholder handling)
+    existing_line = next((ln for ln in tx.transaction_lines if ln.package_id == pkg.id), None)
+    # Identify if the existing_line is just the flexible placeholder (non-expiring, unreserved)
+    existing_is_placeholder = False
+    if existing_line is not None and not getattr(product, "allow_expiration", True):
+        if existing_line.package and existing_line.package.reserved_by_id is None:
+            existing_is_placeholder = True
 
-    Logic: consider only check_out transaction lines whose stability window was set.
-    - expiring_today: date portion of stability_expires_at == today
-    - stability_expired: stability_expires_at < now (already past)
-    We do not double-count: if already expired it is only in expired.
-    """
-    from datetime import datetime, date
-    now = datetime.utcnow()
-    today = date.today()
+    if packages_only:
+        if existing_line is not None and not existing_is_placeholder:
+            raise ValueError("This package has already been allocated in this checkout")
+        take_units = pkg.units_remaining  # whole package
+        qty_change = 1
+        # Reserve the scanned package
+        pkg.reserved_by_id = user.id
+        pkg.reserved_at = datetime.utcnow()
 
-    from sqlalchemy.exc import OperationalError
-    try:
-        q = (
-            db.query(TransactionLine.stability_expires_at)
-            .join(Transaction, TransactionLine.transaction_id == Transaction.id)
-            .filter(
-                Transaction.type == TxType.check_out,
-                TransactionLine.stability_expires_at.isnot(None),
-                # Exclude items user has cleared from circulation
-                getattr(TransactionLine, "stability_cleared_at", None).is_(None) if hasattr(TransactionLine, "stability_cleared_at") else True,
-            )
-        )
-
-        expiring_today = 0
-        expired = 0
-        for (stability_expires_at,) in q.all():
-            if not stability_expires_at:
-                continue
-            if stability_expires_at < now:
-                if stability_expires_at.date() == today:
-                    expired += 1
+        # Upsert: create a concrete line or repurpose the placeholder
+        if existing_line is None:
+            db.add(TransactionLine(transaction=tx, package=pkg, quantity_change=qty_change))
+            # Reduce or remove the placeholder representing remaining packages to pick
+            if not getattr(product, "allow_expiration", True) and placeholder_line is not None:
+                if placeholder_line.quantity_change <= 1:
+                    db.delete(placeholder_line)
                 else:
-                    expired += 1
-            elif stability_expires_at.date() == today:
-                expiring_today += 1
-        return {"stability_expiring_today": expiring_today, "stability_expired": expired}
-    except OperationalError:
-        # Column probably not migrated yet; fail soft so app still renders.
-        return {"stability_expiring_today": 0, "stability_expired": 0}
+                    placeholder_line.quantity_change = placeholder_line.quantity_change - 1
+        else:
+            # existing_is_placeholder must be True here; convert placeholder to concrete for this scan
+            if existing_is_placeholder and not getattr(product, "allow_expiration", True):
+                original_required = placeholder_line.quantity_change if placeholder_line is not None else 1
+                # This placeholder line now represents the scanned package
+                if placeholder_line is not None:
+                    placeholder_line.quantity_change = 1
+                # If there is leftover required, create a new placeholder on another package
+                leftover = max(0, original_required - 1)
+                if leftover > 0:
+                    next_pkg = (
+                        _query_available_packages(db)
+                        .filter(Lot.product_id == product.id)
+                        .filter(Package.id != pkg.id)
+                        .order_by(Package.seq.asc())
+                        .first()
+                    )
+                    if not next_pkg:
+                        db.rollback()
+                        raise ValueError("Insufficient stock to satisfy remaining requirement")
+                    db.add(TransactionLine(transaction=tx, package=next_pkg, quantity_change=leftover))
+    else:
+        # For non-expiring unit-based products, scanning the same package twice is not allowed.
+        if existing_line is not None and not existing_is_placeholder:
+            raise ValueError("This package has already been allocated in this checkout")
+        already_alloc = 0  # we forbid duplicates, so no prior allocation on this package
+        can_allocate = max(0, pkg.units_remaining - already_alloc)
+        if can_allocate <= 0:
+            raise ValueError("No units left to allocate from this package")
+        # Also cap by remaining required from the placeholder if present
+        remaining_required = placeholder_line.quantity_change if placeholder_line is not None else None
+        req_units = max(1, req.requested_units)
+        take_units = min(req_units, can_allocate, (remaining_required if remaining_required is not None else req_units))
+        qty_change = take_units
 
+        # Reserve package to the user if not already reserved
+        pkg.reserved_by_id = user.id
+        pkg.reserved_at = datetime.utcnow()
 
-def list_active_stability_items(db: Session) -> list[dict]:
-    """Return lines with stability window active or expired but not cleared.
+        # Upsert transaction line on checkout
+        if existing_line is None:
+            # Create a concrete line for this scanned package
+            db.add(
+                TransactionLine(
+                    transaction=tx,
+                    package=pkg,
+                    quantity_change=qty_change,
+                )
+            )
+        else:
+            if existing_is_placeholder:
+                # Repurpose the placeholder as the concrete allocation for this scan
+                original_required = placeholder_line.quantity_change
+                placeholder_line.quantity_change = qty_change
+                # Make the placeholder line concrete by pointing it to the scanned package
+                placeholder_line.package = pkg
+                # For any leftover requirement, create a new placeholder on another available package
+                leftover = original_required - qty_change
+                if leftover > 0:
+                    # find a different available package for this product to attach the placeholder to
+                    next_pkg = (
+                        _query_available_packages(db)
+                        .filter(Lot.product_id == product.id)
+                        .filter(Package.id != pkg.id)
+                        .order_by(Package.seq.asc())
+                        .first()
+                    )
+                    if not next_pkg:
+                        db.rollback()
+                        raise ValueError("Insufficient stock to satisfy remaining requirement")
+                    db.add(TransactionLine(transaction=tx, package=next_pkg, quantity_change=leftover))
+            else:
+                # Create a new concrete line
+                db.add(TransactionLine(transaction=tx, package=pkg, quantity_change=qty_change))
 
-    Each dict: id, product_name, barcode, expires_at, expired(bool), expiring_today(bool), age_minutes.
-    """
-    from datetime import datetime, date
-    now = datetime.utcnow()
-    today = date.today()
-    from sqlalchemy.exc import OperationalError
-    items: list[dict] = []
-    try:
-        q = (
-            db.query(TransactionLine)
-            .join(Transaction, TransactionLine.transaction_id == Transaction.id)
+        # Reduce or remove the placeholder only when we added a separate concrete line.
+        if not getattr(product, "allow_expiration", True) and not existing_is_placeholder:
+            if placeholder_line is None:
+                db.rollback()
+                raise ValueError("No remaining units required for this product in this checkout")
+            if qty_change >= placeholder_line.quantity_change:
+                db.delete(placeholder_line)
+            else:
+                placeholder_line.quantity_change = placeholder_line.quantity_change - qty_change
+
+    db.commit()
+    # Ensure we have fresh view of lines
+    db.refresh(tx)
+
+    # Compute total allocated units for this product in this checkout, excluding flexible placeholders
+    # Use DB queries to avoid stale relationship cache
+    from sqlalchemy import func as _func
+    if getattr(product, "packages_only", False) and getattr(product, "allow_expiration", True) is False:
+        # Count reserved concrete lines (one per scanned package)
+        total_units = (
+            db.query(_func.count(TransactionLine.id))
             .join(Package, TransactionLine.package_id == Package.id)
             .join(Lot, Package.lot_id == Lot.id)
-            .join(Product, Lot.product_id == Product.id)
-            .filter(Transaction.type == TxType.check_out)
-            .filter(TransactionLine.stability_expires_at.isnot(None))
-            .filter(TransactionLine.stability_cleared_at.is_(None))
+            .filter(TransactionLine.transaction_id == tx.id)
+            .filter(Lot.product_id == product.id)
+            .filter(Package.reserved_by_id == user.id)
+            .scalar()
+            or 0
         )
-        for line in q.all():
-            exp = line.stability_expires_at
-            expired = exp < now if exp else False
-            expiring_today = (not expired) and exp.date() == today if exp else False
-            age_minutes = int((now - line.created_at).total_seconds() // 60) if line.created_at else 0
-            items.append({
-                "id": line.id,
-                "product_name": line.package.lot.product.name if line.package and line.package.lot and line.package.lot.product else "",
-                "barcode": line.package.barcode if line.package else "",
-                "expires_at": exp,
-                "expired": expired,
-                "expiring_today": expiring_today,
-                "age_minutes": age_minutes,
-            })
-    except OperationalError:
-        # Column not yet migrated; return empty to avoid breaking stock page
-        return []
-    # Sort: expired first, then expiring today, then by nearest expiry
-    items.sort(key=lambda r: (not r["expired"], not r["expiring_today"], r["expires_at"]))
-    return items
+    else:
+        q = (
+            db.query(_func.coalesce(_func.sum(TransactionLine.quantity_change), 0))
+            .join(Package, TransactionLine.package_id == Package.id)
+            .join(Lot, Package.lot_id == Lot.id)
+            .filter(TransactionLine.transaction_id == tx.id)
+            .filter(Lot.product_id == product.id)
+        )
+        if getattr(product, "allow_expiration", True) is False:
+            # Exclude placeholders (unreserved)
+            q = q.filter(Package.reserved_by_id.isnot(None))
+        total_units = int(q.scalar() or 0)
 
-
-def clear_stability_item(db: Session, line_id: int):
-    from datetime import datetime as _dt
-    line = db.get(TransactionLine, line_id)
-    if not line or not line.stability_expires_at:
-        raise ValueError("Stability item not found")
-    if line.stability_cleared_at:
-        return line
-    line.stability_cleared_at = _dt.utcnow()
-    db.commit()
-    db.refresh(line)
-    return line
+    # Build response
+    allocated = {
+        "package_id": pkg.id,
+        "barcode": pkg.barcode,
+        "lot_id": pkg.lot_id,
+        "units_to_pick": 1 if packages_only else take_units,
+    }
+    return CheckoutScanResponse(
+        checkout_id=tx.id,
+        product_id=product.id,
+        allocated=allocated,
+        total_units_for_product=total_units,
+    )

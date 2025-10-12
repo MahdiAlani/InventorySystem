@@ -511,10 +511,8 @@
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ p.lot.product.name }}</td>
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ p.storage_location.name }}</td>
               <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">{{ p.units_remaining }}</td>
-              {# Display computed status: expired if expiration_date in past #}
-              {% set computed_expired = (p.expiration_date is not none and p.expiration_date <= today) %}
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ 'expired' if computed_expired else p.status.value }}</td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm {% if computed_expired %}text-red-600 font-semibold{% endif %}">{{ p.expiration_date or '' }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ p.status.value }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ p.expiration_date or '' }}</td>
               <td class="px-6 py-4 text-center">
                 <button class="caret-toggle text-[#11485B] hover:text-[#0d3849]" data-type="package" data-id="{{ p.id }}">
                   <svg class="w-3 h-3 transform transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">

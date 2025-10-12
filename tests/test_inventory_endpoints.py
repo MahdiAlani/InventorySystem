@@ -223,3 +223,92 @@ def test_checkout_confirm_twice(client, db, monkeypatch, seed_test_data):
     resp2 = client.post("/inventory/checkout/confirm", json={"checkout_id": checkout_id})
     assert resp2.status_code == 400
     assert "not pending" in resp2.json()["detail"].lower() 
+
+
+def test_expired_packages_excluded_from_checkout(client, db, monkeypatch, seed_test_data):
+    _noop_printer(monkeypatch)
+    # Create product that uses expiration
+    prod = Product(
+        name="Expiring",
+        ref="EXP1",
+        category_id=seed_test_data["category_id"],
+        supplier="Acme",
+        reorder_threshold=0,
+        units_per_package=10,
+        uom_id=seed_test_data["uom_id"],
+        storage_temp="RT",
+        description="",
+        allow_expiration=True,
+    )
+    db.add(prod)
+    db.commit()
+    location = db.get(StorageLocation, seed_test_data["location_id"])
+
+    # Check-in one expired package (yesterday)
+    from datetime import date, timedelta
+    payload_ci = {
+        "lines": [
+            {
+                "product_id": prod.id,
+                "lot_number": "E1",
+                "quantity": 1,
+                "storage_location_id": location.id,
+                "expiration": (date.today() - timedelta(days=1)).isoformat(),
+            }
+        ]
+    }
+    client.post("/inventory/checkin", json=payload_ci)
+
+    # Attempt checkout preview – should fail with insufficient stock (expired excluded)
+    resp = client.post(
+        "/inventory/checkout/preview",
+        json={"lines": [{"product_id": prod.id, "quantity": 1}]},
+    )
+    assert resp.status_code == 409
+    assert "insufficient" in resp.json()["detail"].lower()
+
+
+def test_non_expiring_product_allows_checkout_even_with_expiration_date(client, db, monkeypatch, seed_test_data):
+    _noop_printer(monkeypatch)
+    # Product that does not use expiration
+    prod = Product(
+        name="NoExpire",
+        ref="NOEXP",
+        category_id=seed_test_data["category_id"],
+        supplier="Acme",
+        reorder_threshold=0,
+        units_per_package=5,
+        uom_id=seed_test_data["uom_id"],
+        storage_temp="RT",
+        description="",
+        allow_expiration=False,
+    )
+    db.add(prod)
+    db.commit()
+    location = db.get(StorageLocation, seed_test_data["location_id"])
+
+    # Check-in a package with a past 'expiration_date' value; it should be ignored for this product
+    from datetime import date, timedelta
+    payload_ci = {
+        "lines": [
+            {
+                "product_id": prod.id,
+                "lot_number": "N1",
+                "quantity": 1,
+                "storage_location_id": location.id,
+                "expiration": (date.today() - timedelta(days=365)).isoformat(),
+            }
+        ]
+    }
+    client.post("/inventory/checkin", json=payload_ci)
+
+    # Can preview and then confirm checkout
+    preview = client.post(
+        "/inventory/checkout/preview",
+        json={"lines": [{"product_id": prod.id, "quantity": 1}]},
+    )
+    assert preview.status_code == 201
+    checkout_id = preview.json()["checkout_id"]
+
+    confirm = client.post("/inventory/checkout/confirm", json={"checkout_id": checkout_id})
+    assert confirm.status_code == 200

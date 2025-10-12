@@ -16,6 +16,7 @@
         "units_per_package": product.units_per_package,
         "uom_id": product.uom_id,
         "packages_only": product.packages_only,
+  "allow_expiration": product.allow_expiration,
         "storage_temp": product.storage_temp,
         "reorder_threshold": product.reorder_threshold,
         "price": (product.price or 0),
@@ -67,6 +68,10 @@
         <div class="flex items-center gap-2">
           <input id="packages_only_{{ product.id }}" type="checkbox" name="packages_only" value="true" class="rounded border-gray-300" {% if product.packages_only %}checked{% endif %}>
           <label for="packages_only_{{ product.id }}" class="text-sm font-medium text-gray-700">Treat as packages only (no unit counting)</label>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="allow_expiration_{{ product.id }}" type="checkbox" name="allow_expiration" value="true" class="rounded border-gray-300" {% if product.allow_expiration %}checked{% endif %}>
+          <label for="allow_expiration_{{ product.id }}" class="text-sm font-medium text-gray-700">Product has an expiration date</label>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700">Storage Condition</label>

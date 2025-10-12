@@ -10,8 +10,15 @@ from app.schemas.check_out import (
     CheckoutConfirmRequest,
     CheckoutConfirmResponse,
     ReservedPackage,
+    CheckoutScanRequest,
+    CheckoutScanResponse,
 )
-from app.services.inventory import receive_batch, prepare_checkout, finalize_checkout
+from app.services.inventory import (
+    receive_batch,
+    prepare_checkout,
+    finalize_checkout,
+    apply_scan_to_checkout,
+)
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 
@@ -60,18 +67,29 @@ def checkout_preview(
 ):
     try:
         tx, picked = prepare_checkout(db, user, payload)
-        packages_resp = [
-            (
-                # For packages-only products, the UI should pick 1 per package
-                ReservedPackage(
-                    package_id=pkg.id,
-                    barcode=pkg.barcode,
-                    lot_id=pkg.lot_id,
-                    units_to_pick=(1 if getattr(pkg.lot.product, "packages_only", False) else units),
+        packages_resp = []
+        for pkg, units in picked:
+            prod = pkg.lot.product
+            units_to_pick = 1 if getattr(prod, "packages_only", False) else units
+            # If product does not use expiration dates, do not show concrete barcode/lot to UI
+            if getattr(prod, "allow_expiration", True) is False:
+                packages_resp.append(
+                    ReservedPackage(
+                        package_id=pkg.id,
+                        barcode=None,
+                        lot_id=None,
+                        units_to_pick=units_to_pick,
+                    )
                 )
-            )
-            for pkg, units in picked
-        ]
+            else:
+                packages_resp.append(
+                    ReservedPackage(
+                        package_id=pkg.id,
+                        barcode=pkg.barcode,
+                        lot_id=pkg.lot_id,
+                        units_to_pick=units_to_pick,
+                    )
+                )
         return CheckoutPreviewResponse(checkout_id=tx.id, packages=packages_resp)
     except NotFoundError as e:
         raise HTTPException(
@@ -100,5 +118,23 @@ def checkout_confirm(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e),
         )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+# Scan a package into a pending checkout (allocates from scanned package first)
+@router.post(
+    "/checkout/scan",
+    response_model=CheckoutScanResponse,
+)
+def checkout_scan(
+    payload: CheckoutScanRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        return apply_scan_to_checkout(db, user, payload)
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

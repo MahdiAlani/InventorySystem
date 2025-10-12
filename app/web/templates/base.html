@@ -99,39 +99,6 @@
   <main class="flex-1">
     <!-- Toast container (top-right) -->
     <div id="toast-container" class="fixed top-4 right-4 z-50 pointer-events-none space-y-2"></div>
-    {% block global_banners %}
-      {% if is_authenticated %}
-      <script>
-        // Ensure dismissal headers are attached before the /banners request fires
-        document.addEventListener('htmx:configRequest', function(evt){
-          var elt = evt.detail && evt.detail.elt;
-          if (!(elt && elt.id === 'global-banners-container')) return;
-          try {
-            var expSoonTs = localStorage.getItem('dismiss_expiring_banner');
-            var stabTs = localStorage.getItem('dismiss_stability_banner');
-            evt.detail.headers = evt.detail.headers || {};
-            if (expSoonTs) evt.detail.headers['X-Dismiss-Expiring-TS'] = expSoonTs;
-            if (stabTs) evt.detail.headers['X-Dismiss-Stability-TS'] = stabTs;
-          } catch (e) { /* no-op */ }
-        });
-        // Hide the container until content is swapped in to avoid flash
-        document.addEventListener('DOMContentLoaded', function(){
-          var el = document.getElementById('global-banners-container');
-          if (!el) return;
-          el.style.visibility = 'hidden';
-          el.addEventListener('htmx:afterSwap', function(ev){
-            if (ev.target === el) {
-              el.style.visibility = '';
-            }
-          });
-        });
-      </script>
-      <div id="global-banners-container" class="mx-auto max-w-7xl px-6 mt-6"
-           hx-get="/banners" hx-trigger="load" hx-swap="innerHTML">
-        <!-- Banners load here -->
-      </div>
-      {% endif %}
-    {% endblock %}
     {% block content %}{% endblock %}
   </main>
 

@@ -20,7 +20,7 @@
               <th class="px-2 py-1 w-[15%] text-center">Lot <span class="text-gray-400"></span></th>
               <th class="px-2 py-1 w-[12%] text-right">Qty <span class="text-red-500">*</span></th>
               <th class="px-2 py-1 w-[20%]">Location <span class="text-red-500">*</span></th>
-              <th class="px-2 py-1 w-[15%]">Expiration <span class="text-gray-400"></span></th>
+              <th class="px-2 py-1 w-[15%]">Expiration <span class="exp-header-star text-red-500 hidden">*</span></th>
               <th class="px-2 py-1 w-[10%]">Temp On Arrival <span class="text-gray-400"></span></th>
               <th class="px-2 py-1 w-[10%] text-center"></th>
             </tr>
@@ -84,7 +84,7 @@
       <select name="product_id" required class="w-full border-gray-300 rounded-md shadow-sm focus:border-red-500 focus:ring-red-500">
         <option value="" disabled selected>Select product...</option>
         {% for pid, pname in products %}
-          <option value="{{ pid }}">{{ pname }}</option>
+          <option value="{{ pid }}" data-allow-exp="{{ 1 if product_expiry_flags.get(pid) else 0 }}">{{ pname }}</option>
         {% endfor %}
       </select>
     </td>
@@ -103,7 +103,7 @@
       </select>
     </td>
     <td class="px-2 py-1">
-      <input name="expiration" type="date" class="w-full border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500">
+      <input name="expiration" type="date" class="w-full border-gray-300 rounded-md shadow-sm focus:border-red-500 focus:ring-red-500">
     </td>
     <td class="px-2 py-1">
       <input name="temp_on_arrival" type="text" class="w-full border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500" placeholder="e.g., 4°C">

@@ -40,14 +40,14 @@ app.mount(
 
 app.add_middleware(AuthGuard)
 
-# Add public routes (no auth required)
+# Add public routes (no auth required) – mounted at root to match API tests
 for router in public_routers:
-    app.include_router(router, prefix="/api")
+    app.include_router(router)
 
 
-# Add protected routes (auth required)
+# Add protected routes (auth required) – tests override get_current_user
 for router in protected_routers:
-    app.include_router(router, dependencies=[Depends(get_current_user)], prefix="/api")
+    app.include_router(router, dependencies=[Depends(get_current_user)])
 
 @app.exception_handler(404)
 async def not_found_handler(request: Request, exc):

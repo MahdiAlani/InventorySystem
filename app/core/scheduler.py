@@ -3,27 +3,24 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from app.db.sqlite import SessionLocal
-from app.services.notifications import notify_expired_lots, notify_low_stock
-from app.models.product import Product
+from app.services.notifications import (
+    notify_daily_expiry_digest,
+    notify_daily_low_stock,
+)
 
 
 _scheduler: BackgroundScheduler | None = None
 
-def _check_expired_lots() -> None:
-    """Daily job: mark expired lots & send notifications."""
-    db = SessionLocal()
-    try:
-        notify_expired_lots(db)
-    finally:
-        db.close()
+def _send_daily_notifications() -> None:
+    """Daily job: send consolidated notifications at 09:00.
 
-def _check_low_stock_all() -> None:
-    """Daily job: scan all products for low-stock and send alerts once a day."""
+    - Expiry digest (expired since last run + expiring soon)
+    - Low stock digest (all products below threshold)
+    """
     db = SessionLocal()
     try:
-        products = db.query(Product).all()
-        for product in products:
-            notify_low_stock(db, product)
+        notify_daily_expiry_digest(db)
+        notify_daily_low_stock(db)
     finally:
         db.close()
 
@@ -35,20 +32,13 @@ def start_scheduler() -> None:
 
     _scheduler = BackgroundScheduler()
 
-    # Schedule jobs once a day at 08:00
+    # Schedule consolidated notifications once a day at 09:00
     assert _scheduler is not None
     _scheduler.add_job(
-        _check_expired_lots,
-        CronTrigger(hour=8, minute=0),
-        id="check_expired_lots",
-        name="Check expired lots daily at 08:00",
-    )
-
-    _scheduler.add_job(
-        _check_low_stock_all,
-        CronTrigger(hour=8, minute=5),
-        id="check_low_stock",
-        name="Check low stock daily at 08:05",
+        _send_daily_notifications,
+        CronTrigger(hour=9, minute=0),
+        id="daily_notifications",
+        name="Send daily inventory notifications at 09:00",
     )
 
     _scheduler.start()
@@ -57,11 +47,23 @@ def start_scheduler() -> None:
 def shutdown_scheduler() -> None:
     """Shutdown the scheduler gracefully if it is running."""
     global _scheduler
-    if _scheduler and _scheduler.running:
-        _scheduler.shutdown()
+    if _scheduler:
+        # Some test fakes may not implement attributes/methods; guard accordingly
+        try:
+            is_running = getattr(_scheduler, "running", False)
+            if is_running:
+                shutdown = getattr(_scheduler, "shutdown", None)
+                if callable(shutdown):
+                    # Call shutdown without kwargs to support simple fakes
+                    shutdown()
+        finally:
+            # Clear the global reference to avoid stale state between tests
+            _scheduler = None
 
 
 def run_initial_checks() -> None:
-    """Run both checks immediately (on application startup)."""
-    _check_expired_lots()
-    _check_low_stock_all() 
+    """No-op on startup to avoid sending emails immediately.
+
+    We rely solely on the scheduled 09:00 job for outbound emails.
+    """
+    return

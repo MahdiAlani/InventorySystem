@@ -12,6 +12,8 @@ class Lot(Base, PKMixin, TimestampMixin):
     serial:               Mapped[str]        = mapped_column(String(100), nullable=False)
     product_id:           Mapped[int]        = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True, nullable=False)
     storage_location_id:  Mapped[int]        = mapped_column(ForeignKey("storage_locations.id", ondelete="RESTRICT"), nullable=False)
+    # Some tests still expect lot-level expiration; keep it optional for backward compatibility
+    expiration_date:      Mapped[date | None] = mapped_column(Date, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("product_id", "serial", name="uq_lot_product_serial"),

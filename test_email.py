@@ -1,52 +1,51 @@
-# test_mail.py
-import os
-import msal
-import requests
-from dotenv import load_dotenv
+"""
+Simple SMTP email test via Gmail.
 
-# load .env if you’re not already doing it in your app startup
-load_dotenv()
+Note: Google may block basic username/password SMTP sign-in. If you get
+SMTPAuthenticationError, either:
+- Use an App Password (recommended; requires 2-Step Verification), or
+- Temporarily allow access via https://accounts.google.com/DisplayUnlockCaptcha,
+  or ensure the account policy allows SMTP password auth.
 
-TENANT_ID = os.getenv("AZURE_TENANT_ID")
-CLIENT_ID = os.getenv("AZURE_CLIENT_ID")
-CLIENT_SECRET = os.getenv("AZURE_CLIENT_SECRET")
-SENDER = os.getenv("SMTP_EMAIL")
+This script is for quick local testing only.
+"""
 
-print(TENANT_ID, CLIENT_ID, CLIENT_SECRET, SENDER)
+import ssl
+import smtplib
+from email.message import EmailMessage
 
+SMTP_SERVER = "smtp.gmail.com"
+SMTP_PORT = 587  # STARTTLS
+
+# Provided test credentials
+SENDER = "aquamedlabs2024@gmail.com"
+PASSWORD = "Admin@3541"
+
+# Change if needed
 TO_ADDR = "themahdi67@gmail.com"
 
+
 def send_test_email():
-    app = msal.ConfidentialClientApplication(
-        CLIENT_ID,
-        authority=f"https://login.microsoftonline.com/{TENANT_ID}",
-        client_credential=CLIENT_SECRET,
-    )
-    token = app.acquire_token_for_client(["https://graph.microsoft.com/.default"])
-    if "access_token" not in token:
-        raise RuntimeError(f"Auth failed: {token}")
-
-    email_msg = {
-        "message": {
-            "subject": "Graph API Test Email",
-            "body": {
-                "contentType": "Text",
-                "content": "Hello! This is a test email sent through Microsoft Graph API.",
-            },
-            "toRecipients": [{"emailAddress": {"address": TO_ADDR}}],
-        },
-        "saveToSentItems": True,
-    }
-
-    r = requests.post(
-        f"https://graph.microsoft.com/v1.0/users/{SENDER}/sendMail",
-        headers={"Authorization": "Bearer " + token["access_token"]},
-        json=email_msg,
+    msg = EmailMessage()
+    msg["Subject"] = "SMTP Test Email"
+    msg["From"] = SENDER
+    msg["To"] = TO_ADDR
+    msg.set_content(
+        "Hello! This is a test email sent via Gmail SMTP from LabInventorySys."
     )
 
-    print("Status:", r.status_code)
-    print("Response:", r.text)
+    context = ssl.create_default_context()
+    with smtplib.SMTP(SMTP_SERVER, SMTP_PORT) as server:
+        server.ehlo()
+        server.starttls(context=context)
+        server.ehlo()
+        server.login(SENDER, PASSWORD)
+        server.send_message(msg)
 
 
 if __name__ == "__main__":
-    send_test_email()
+    try:
+        send_test_email()
+        print("Email sent successfully.")
+    except Exception as e:
+        print("Failed to send email:", e)

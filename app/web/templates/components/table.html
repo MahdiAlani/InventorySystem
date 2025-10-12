@@ -50,15 +50,34 @@
           <td class="px-6 py-4">{{ t.quantity }} {{ t.unit_of_measure.symbol }}</td>
           <td class="px-6 py-4">{{ t.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
           <td class="px-6 py-4">
-            {% if t.status and t.status == 'reverted' %}
-              <span class="bg-gray-200 text-gray-700 text-xs font-medium px-2.5 py-0.5 rounded">Reverted</span>
-            {% elif t.type == 'check_in' %}
+            {% if t.type == 'check_in' %}
               <span class="bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">Check In</span>
             {% else %}
               <span class="bg-red-100 text-red-800 text-xs font-medium px-2.5 py-0.5 rounded">Check Out</span>
             {% endif %}
           </td>
           <td class="px-6 py-4 text-right">
+            <span class="inline-flex items-center mr-2" title="Status: {{ (t.status or '') | title }}">
+              {% if t.status == 'completed' %}
+              <!-- Check circle -->
+              <svg class="w-4 h-4 text-green-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.707a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293A1 1 0 106.293 10.707l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
+              {% elif t.status == 'pending' %}
+              <!-- Clock -->
+              <svg class="w-4 h-4 text-amber-500" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm1 4a1 1 0 10-2 0v4a1 1 0 00.293.707l3 3a1 1 0 001.414-1.414L11 9.586V6z"/></svg>
+              {% elif t.status == 'cancelled' %}
+              <!-- X circle -->
+              <svg class="w-4 h-4 text-red-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM7.707 7.707a1 1 0 011.414 0L10 8.586l.879-.879a1 1 0 111.414 1.414L11.414 10l.879.879a1 1 0 11-1.414 1.414L10 11.414l-.879.879a1 1 0 11-1.414-1.414L8.586 10l-.879-.879a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+              {% elif t.status == 'timeout' %}
+              <!-- Clock (gray) as timeout indicator -->
+              <svg class="w-4 h-4 text-gray-500" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm1 4a1 1 0 10-2 0v4a1 1 0 00.293.707l3 3a1 1 0 001.414-1.414L11 9.586V6z"/></svg>
+              {% elif t.status == 'reverted' %}
+              <!-- Ban icon -->
+              <svg class="w-4 h-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.536-12.95L5.05 13.536A6 6 0 1013.536 5.05z" clip-rule="evenodd"/></svg>
+              {% else %}
+              <!-- Placeholder dot -->
+              <svg class="w-4 h-4 text-gray-300" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><circle cx="10" cy="10" r="3"/></svg>
+              {% endif %}
+            </span>
             <button data-transaction-id="{{ t.id }}" class="toggle-details text-gray-600 hover:text-gray-900 mr-2">
               <svg id="icon-{{ t.id }}" class="w-4 h-4 transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
                 <path d="M5 8l5 5 5-5H5z"/>

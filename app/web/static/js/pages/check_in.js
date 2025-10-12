@@ -61,6 +61,34 @@
 
   function addRow() {
     body.appendChild(tmpl.content.cloneNode(true));
+    // Apply initial expiration enable/disable based on selected product (none -> keep enabled)
+    const tr = body.lastElementChild;
+    const productSelect = tr.querySelector('select[name="product_id"]');
+    const expInput = tr.querySelector('input[name="expiration"]');
+    if (productSelect && expInput) {
+      const apply = () => {
+        const opt = productSelect.options[productSelect.selectedIndex];
+        const allow = opt ? opt.getAttribute('data-allow-exp') === '1' : true;
+        if (!allow) {
+          expInput.value = '';
+          expInput.disabled = true;
+          expInput.required = false;
+          expInput.classList.add('bg-gray-100', 'text-gray-400');
+        } else {
+          expInput.disabled = false;
+          expInput.required = true;
+          expInput.classList.remove('bg-gray-100', 'text-gray-400');
+        }
+        updateExpirationHeaderStar();
+        // Re-check validity when expiration requirement toggles
+        checkFormValidity();
+      };
+      productSelect.addEventListener('change', apply);
+      // Ensure typing a date triggers validity re-evaluation
+      expInput.addEventListener('input', checkFormValidity);
+      expInput.addEventListener('change', checkFormValidity);
+      apply();
+    }
     checkFormValidity();
   }
 
@@ -80,7 +108,18 @@
       const productSelect = row.querySelector('select[name="product_id"]');
       const quantityInput = row.querySelector('input[name="quantity"]');
       const locationSelect = row.querySelector('select[name="storage_location_id"]');
-      if (!productSelect?.value || !quantityInput?.value || !locationSelect?.value) {
+      const expInput = row.querySelector('input[name="expiration"]');
+      let requiresExp = false;
+      if (productSelect && productSelect.value) {
+        const opt = productSelect.options[productSelect.selectedIndex];
+        requiresExp = opt ? opt.getAttribute('data-allow-exp') === '1' : false;
+      }
+      if (
+        !productSelect?.value ||
+        !quantityInput?.value ||
+        !locationSelect?.value ||
+        (requiresExp && (!expInput || !expInput.value))
+      ) {
         allValid = false;
       }
     });
@@ -121,19 +160,56 @@
     if (printedOnce) return; // frozen
     if (
       e.target.matches(
-        'select[name="product_id"], input[name="quantity"], select[name="storage_location_id"]'
+        'select[name="product_id"], input[name="quantity"], select[name="storage_location_id"], input[name="expiration"]'
       )
     ) {
+      // When product changes, toggle expiration input per row
+      if (e.target.name === 'product_id') {
+        const tr = e.target.closest('tr');
+        const expInput = tr?.querySelector('input[name="expiration"]');
+        if (expInput) {
+          const opt = e.target.options[e.target.selectedIndex];
+          const allow = opt ? opt.getAttribute('data-allow-exp') === '1' : true;
+          if (!allow) {
+            expInput.value = '';
+            expInput.disabled = true;
+            expInput.required = false;
+            expInput.classList.add('bg-gray-100', 'text-gray-400');
+          } else {
+            expInput.disabled = false;
+            expInput.required = true;
+            expInput.classList.remove('bg-gray-100', 'text-gray-400');
+          }
+        }
+        updateExpirationHeaderStar();
+      }
       checkFormValidity();
     }
   });
 
   document.addEventListener('input', function (e) {
     if (printedOnce) return; // frozen
-    if (e.target.matches('input[name="quantity"]')) {
+    if (e.target.matches('input[name="quantity"], input[name="expiration"]')) {
       checkFormValidity();
     }
   });
+
+  function updateExpirationHeaderStar() {
+    // Show header star only if any row currently requires expiration
+    const headerStar = document.querySelector('.exp-header-star');
+    if (!headerStar) return;
+    const rows = body.querySelectorAll('tr');
+    let anyRequires = false;
+    rows.forEach(row => {
+      const sel = row.querySelector('select[name="product_id"]');
+      const exp = row.querySelector('input[name="expiration"]');
+      if (!sel || !exp) return;
+      const opt = sel.options[sel.selectedIndex];
+      const allow = opt ? opt.getAttribute('data-allow-exp') === '1' : false;
+      if (allow) anyRequires = true;
+    });
+    headerStar.classList.toggle('hidden', !anyRequires);
+  }
 
   // submit handler
   form.addEventListener('submit', async function (e) {

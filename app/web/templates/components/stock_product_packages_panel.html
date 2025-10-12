@@ -17,41 +17,63 @@
             <th class="px-3 py-2">Expiry</th>
             <th class="px-3 py-2">Location</th>
             <th class="px-3 py-2 text-right">Qty</th>
-            <th class="px-3 py-2 text-right w-40">Actions</th>
+            <th class="px-3 py-2 text-right w-24">Remove</th>
+            {% if is_admin %}<th class="px-3 py-2 text-right w-32">Actions</th>{% endif %}
           </tr>
         </thead>
         <tbody>
           {% if rows|length == 0 %}
-          <tr><td colspan="6" class="px-3 py-2 text-center text-gray-500">No packages</td></tr>
+          <tr><td colspan="{{ 6 + (1 if is_admin else 0) }}" class="px-3 py-2 text-center text-gray-500">No packages</td></tr>
           {% else %}
           {% for r in rows %}
           {% set row_id = 'pkg-' ~ r.id %}
           <tr id="{{ row_id }}" class="border-t last:border-b">
             <td class="px-3 py-2">{{ r.barcode }}</td>
             <td class="px-3 py-2">{{ r.lot_serial }}</td>
-            <td class="px-3 py-2 {% if r.expired %}text-red-600 font-semibold{% elif r.expiring %}text-yellow-600 font-semibold{% endif %}">{{ r.expiration }}</td>
+            <td class="px-3 py-2 {% if r.expired %}text-red-600 font-semibold{% elif r.expiring %}text-yellow-600 font-semibold{% endif %}">{{ r.expiration or '—' }}</td>
             <td class="px-3 py-2">{{ r.location }}</td>
-            <td class="px-3 py-2 text-right">{{ r.units_remaining }}</td>
             <td class="px-3 py-2 text-right">
               <div class="flex items-center justify-end gap-2">
-                {% if is_admin %}
-                <form class="inline-flex items-center gap-2" hx-put="/stock/packages/{{ r.id }}" hx-target="##{{ row_id }}" hx-swap="outerHTML"
+                <span>{{ r.units_remaining }}</span>
+              </div>
+            </td>
+            <td class="px-3 py-2 text-right">
+              {% if r.expired %}
+              <form class="inline" hx-put="/stock/packages/{{ r.id }}/dispose" hx-target="#{{ row_id }}" hx-swap="outerHTML"
+                    onsubmit="return confirm('Remove this expired package from stock?');">
+                <button type="submit" class="px-2 py-0.5 text-xs rounded-md border border-red-300 text-red-700 hover:bg-red-50">Remove</button>
+              </form>
+              {% endif %}
+            </td>
+            {% if is_admin %}
+            <td class="px-3 py-2 text-right">
+              <div class="flex items-center justify-end gap-2">
+                <form class="inline-flex items-center gap-2" hx-put="/stock/packages/{{ r.id }}" hx-target="#{{ row_id }}" hx-swap="outerHTML"
                       onsubmit="if(Number(this.querySelector('[name=units_remaining]').value)===Number('{{ r.units_remaining }}')){this.closest('tr').focus();event.preventDefault();return false;}return true;">
                   <input type="number" name="units_remaining" min="0" value="{{ r.units_remaining }}" class="w-20 border-gray-300 rounded-md shadow-sm" />
                   <button class="px-2 py-1 text-xs rounded-md bg-[#11485B] text-white hover:bg-[#0d3849]">Save</button>
                 </form>
-                {% endif %}
-                {% if r.expired %}
-                <button hx-delete="/stock/packages/{{ r.id }}" hx-confirm="Remove expired package {{ r.barcode }}?" hx-target="closest tr" hx-swap="outerHTML" class="px-2 py-1 text-xs rounded-md bg-red-600 text-white hover:bg-red-700">Remove</button>
-                {% endif %}
               </div>
             </td>
+            {% endif %}
           </tr>
           {% endfor %}
           {% endif %}
         </tbody>
       </table>
     </div>
+
+    <script>
+      // Remove a package row when server responds with empty content
+      document.addEventListener('htmx:afterSwap', function (evt) {
+        const target = evt.detail.target;
+        if (!target) return;
+        // If swap target is a table row and content is empty, remove the row
+        if (target.matches('tr') && (!target.innerHTML || target.innerHTML.trim() === '')) {
+          target.remove();
+        }
+      });
+    </script>
 
     {% set total_pages = (total // limit) + (1 if total % limit else 0) %}
     {% if total_pages > 1 %}

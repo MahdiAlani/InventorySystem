@@ -1,6 +1,7 @@
 """Inventory management web routes (check-in/check-out)."""
 from fastapi import APIRouter, Request, Form, Depends, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from datetime import date
 from typing import List, Optional
@@ -11,7 +12,10 @@ from app.core.toast import toast_response
 from app.models.user import User
 from app.models.transaction import Transaction
 from app.schemas.check_in import CheckInBatch, CheckInLine
-from app.schemas.check_out import CheckoutRequest, CheckoutLine, CheckoutConfirmRequest
+from app.schemas.check_out import (
+    CheckoutRequest, CheckoutLine, CheckoutConfirmRequest,
+    CheckoutScanRequest,
+)
 from app.services.inventory import (
     receive_batch, prepare_checkout, finalize_checkout,
     list_user_pending_checkouts, cancel_pending_checkout
@@ -31,6 +35,8 @@ def check_in_form(request: Request, db: Session = Depends(get_db), user: User = 
     """Render the check-in form."""
     products = get_products_for_form(db)
     locations = get_locations_for_form(db)
+    from app.web.utils import get_product_expiry_flags
+    product_expiry_flags = get_product_expiry_flags(db)
 
     return templates.TemplateResponse(
         "check_in.html",
@@ -38,9 +44,48 @@ def check_in_form(request: Request, db: Session = Depends(get_db), user: User = 
             user,
             request=request,
             products=products,
-            locations=locations
+            locations=locations,
+            product_expiry_flags=product_expiry_flags,
         ),
     )
+
+
+@router.get("/api/products/{product_id}/in-use")
+def product_in_use_status(
+    product_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Return whether a product has any opened packages currently in use (units_remaining < units_per_package).
+
+    Only considers packages in stock and products with defined stability windows; ignores expired.
+    """
+    from app.models.package import Package as _Package
+    from app.models.lot import Lot as _Lot
+    from app.models.product import Product as _Product
+    from app.models.enums import PackageStatus as _PackageStatus
+    from datetime import date as _date
+
+    prod = db.get(_Product, product_id)
+    if not prod:
+        return JSONResponse({"ok": False, "in_use": False, "count": 0})
+    # Only consider in-use semantics for products with a stability window
+    if getattr(prod, "product_stability", None) is None:
+        return JSONResponse({"ok": True, "in_use": False, "count": 0})
+
+    q = (
+        db.query(_Package)
+        .join(_Lot, _Package.lot_id == _Lot.id)
+        .filter(_Lot.product_id == product_id)
+        .filter(_Package.status == _PackageStatus.stock)
+        .filter(_Package.units_remaining > 0)
+        .filter(_Package.units_remaining < prod.units_per_package)
+    )
+    # Ignore expired
+    q = q.filter((_Package.expiration_date.is_(None)) | (_Package.expiration_date >= _date.today()))
+
+    opened = q.count()
+    return JSONResponse({"ok": True, "in_use": opened > 0, "count": opened})
 
 
 @router.post("/check-in/confirm")
@@ -68,13 +113,25 @@ def check_in_confirm(
         raise HTTPException(status_code=400, detail="Malformed submission – mismatched field lengths")
 
     lines: list[CheckInLine] = []
+    from app.models.product import Product as _Product
     for i in range(count):
+        # Look up product to determine if expiration is allowed
+        prod = db.get(_Product, product_id[i])
+        if not prod:
+            raise HTTPException(status_code=400, detail=f"Product {product_id[i]} not found")
+
         exp_date = None
-        if expiration and expiration[i]:
+        if getattr(prod, 'allow_expiration', True):
+            # If product requires expiration, a date must be provided
+            if not expiration or not expiration[i]:
+                raise HTTPException(status_code=400, detail="Expiration date required for selected product")
             try:
                 exp_date = date.fromisoformat(expiration[i])
             except ValueError:
                 raise HTTPException(status_code=400, detail="Invalid expiration date")
+        else:
+            # Force None if product does not allow expiration dates
+            exp_date = None
 
         lines.append(
             CheckInLine(
@@ -139,13 +196,23 @@ def check_in_print(
             raise HTTPException(status_code=400, detail="Malformed submission – mismatched field lengths")
 
         lines: list[CheckInLine] = []
+        from app.models.product import Product as _Product
         for i in range(count):
+            # validate per product allow_expiration
+            prod = db.get(_Product, product_id[i])
+            if not prod:
+                raise HTTPException(status_code=400, detail=f"Product {product_id[i]} not found")
+
             exp_date = None
-            if expiration and expiration[i]:
+            if getattr(prod, 'allow_expiration', True):
+                if not expiration or not expiration[i]:
+                    raise HTTPException(status_code=400, detail="Expiration date required for selected product")
                 try:
                     exp_date = date.fromisoformat(expiration[i])
                 except ValueError:
                     raise HTTPException(status_code=400, detail="Invalid expiration date")
+            else:
+                exp_date = None
 
             lines.append(
                 CheckInLine(
@@ -239,14 +306,67 @@ def check_out_pick(
         raise HTTPException(status_code=404, detail="Checkout not found")
 
     packages = []
+    from app.models.package import Package as _Package
+    from app.models.lot import Lot as _Lot
+    from app.models.product import Product as _Product
+    from app.models.enums import PackageStatus as _PackageStatus
+    from datetime import date as _date
     for line in tx.transaction_lines:
         pkg = line.package
+        prod = pkg.lot.product
+        # Placeholder (flexible) definition for non-expiring products: unreserved line representing remaining requirement
+        if getattr(prod, 'allow_expiration', True) is False:
+            flexible = (pkg.reserved_by_id is None)
+        else:
+            flexible = False
+        # Units to display: for flexible rows show the total required from request (line.quantity_change)
+        # otherwise show 1 for packages_only or the concrete units allocated for that line
+        if flexible:
+            units_val = abs(line.quantity_change)
+        else:
+            units_val = 1 if getattr(prod, 'packages_only', False) else abs(line.quantity_change)
         packages.append({
-            "barcode": pkg.barcode,
-            "product_name": pkg.lot.product.name,
-            "lot_code": pkg.lot.serial,
-            "units": abs(line.quantity_change),
+            # Hide specific identifiers when flexible (user can scan any package for this product)
+            "barcode": (None if flexible else pkg.barcode),
+            "product_name": prod.name,
+            "lot_code": (None if flexible else pkg.lot.serial),
+            "units": units_val,
+            "product_id": prod.id,
+            "flexible": flexible,
+            # Mark concrete non-expiring lines as scanned so resume shows correct state
+            "scanned": (getattr(prod, 'allow_expiration', True) is False and not flexible),
         })
+
+    # Build warnings: for each product in this checkout, if there exists an opened
+    # (partially used) package in stock, surface it to the user.
+    product_ids = {line.package.lot.product_id for line in tx.transaction_lines if line.package and line.package.lot}
+    in_use_warnings: list[dict] = []
+    if product_ids:
+        q = (
+            db.query(_Package)
+            .join(_Lot, _Package.lot_id == _Lot.id)
+            .join(_Product, _Lot.product_id == _Product.id)
+            .filter(_Lot.product_id.in_(product_ids))
+            .filter(_Package.status == _PackageStatus.stock)
+            .filter(_Package.units_remaining > 0)
+            .filter(_Package.units_remaining < _Product.units_per_package)
+        )
+        # Only consider in-use for products with a defined stability window
+        q = q.filter(_Product.product_stability.isnot(None))
+        # Optionally ignore expired
+        q = q.filter((_Package.expiration_date.is_(None)) | (_Package.expiration_date >= _date.today()))
+
+        opened_pkgs = q.all()
+        for op in opened_pkgs:
+            entry = {
+                "product_name": op.lot.product.name,
+                "barcode": op.barcode,
+                "units_remaining": op.units_remaining,
+                "units_per_package": op.lot.product.units_per_package,
+                "lot_code": op.lot.serial,
+                "expiration": op.expiration_date.isoformat() if op.expiration_date else None,
+            }
+            in_use_warnings.append(entry)
 
     return templates.TemplateResponse(
         "check_out_pick.html",
@@ -254,9 +374,75 @@ def check_out_pick(
             user,
             request=request,
             checkout_id=checkout_id,
-            packages=packages
+            packages=packages,
+            in_use_warnings=in_use_warnings,
         ),
     )
+
+
+@router.post("/check-out/scan")
+def check_out_scan(
+    request: Request,
+    checkout_id: int = Form(...),
+    barcode: str = Form(...),
+    product_id: int | None = Form(None),
+    units: int | None = Form(None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Scan handler bridges to service-level scan allocation for robust logic.
+
+    On the web side, it returns { ok, message?, reserved_barcode? } to keep existing
+    frontend behavior compatible, while supporting units entry for non-expiring products.
+    """
+    try:
+        # Load checkout
+        tx = db.query(Transaction).get(checkout_id)
+        if not tx:
+            return JSONResponse({"ok": False, "message": "Checkout not found"}, status_code=404)
+
+        # Derive product and package from barcode
+        from app.models.package import Package as _Package
+        pkg = db.query(_Package).filter(_Package.barcode == barcode).one_or_none()
+        if not pkg:
+            return JSONResponse({"ok": False, "message": "Unknown barcode"}, status_code=400)
+
+        from app.models.product import Product as _Product
+        prod = db.query(_Product).get(pkg.lot.product_id)
+        if not prod:
+            return JSONResponse({"ok": False, "message": "Product not found for package"}, status_code=400)
+
+        # If this product uses expiration dates, scanning should only acknowledge the pre-reserved line
+        if getattr(prod, 'allow_expiration', True):
+            # Ensure the scanned package is part of this checkout
+            found = any((ln.package_id == pkg.id) for ln in tx.transaction_lines)
+            if not found:
+                return JSONResponse({"ok": False, "message": "This package is not part of the current checkout"}, status_code=400)
+            return JSONResponse({"ok": True, "reserved_barcode": barcode})
+
+        # Non-expiring products: perform allocation based on requested units
+        pid = product_id or prod.id
+        req = CheckoutScanRequest(
+            checkout_id=checkout_id,
+            product_id=pid,
+            barcode=barcode,
+            requested_units=(units or 1),
+        )
+        from app.services.inventory import apply_scan_to_checkout
+        result = apply_scan_to_checkout(db, user, req)
+        # Return enough info for UI to update progress when using flexible rows
+        return JSONResponse({
+            "ok": True,
+            "reserved_barcode": result.allocated.barcode,
+            "lot_serial": pkg.lot.serial if pkg and pkg.lot else None,
+            "product_id": result.product_id,
+            "allocated_units": result.allocated.units_to_pick,
+            "total_units_for_product": result.total_units_for_product,
+        })
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        return JSONResponse({"ok": False, "message": str(e)}, status_code=400)
 
 
 @router.post("/check-out/confirm")
