@@ -575,6 +575,80 @@ def cancel_pending_checkout(db: Session, user: User, checkout_id: int):
 
 
 # -------------------------------------------------
+# Dashboard expiry/expiring alerts helpers
+# -------------------------------------------------
+
+def get_dashboard_expiry_alerts(db: Session) -> dict:
+    """Compute counts for expired and expiring-soon items for dashboard banners.
+
+        Returns dict:
+            - expired_stock_count: number of in-stock, non-empty packages whose expiration_date <= today
+            - expired_stability_count: number of packages with in-use stability that has expired
+            - expiring_stock_count: number of in-stock, non-empty packages expiring within next 7 days
+    """
+    from datetime import date as _date, timedelta as _timedelta
+
+    today = _date.today()
+
+    # Expired stock packages
+    expired_stock_count = (
+        db.query(Package)
+        .join(Lot, Package.lot_id == Lot.id)
+        .join(Product, Lot.product_id == Product.id)
+        .filter(Package.status == PackageStatus.stock)
+        .filter(Package.units_remaining > 0)
+        .filter(Package.expiration_date.isnot(None))
+        .filter(Package.expiration_date <= today)
+        .count()
+    )
+
+    # Expiring soon stock packages (strictly > today, within 7 days)
+    expiring_stock_count = (
+        db.query(Package)
+        .join(Lot, Package.lot_id == Lot.id)
+        .join(Product, Lot.product_id == Product.id)
+        .filter(Package.status == PackageStatus.stock)
+        .filter(Package.units_remaining > 0)
+        .filter(Package.expiration_date.isnot(None))
+        .filter(Package.expiration_date > today)
+        .filter(Package.expiration_date <= (today + _timedelta(days=7)))
+        .count()
+    )
+
+    # Expired in-use stability: completed checkout lines for products with stability where
+    # min(package expiry, checkout_date + stability_days) <= today and not cleared.
+    from app.models.enums import TxType, TransactionStatus
+
+    lines_q = (
+        db.query(TransactionLine, Transaction, Package, Lot, Product)
+        .join(Transaction, TransactionLine.transaction_id == Transaction.id)
+        .join(Package, TransactionLine.package_id == Package.id)
+        .join(Lot, Package.lot_id == Lot.id)
+        .join(Product, Lot.product_id == Product.id)
+        .filter(Transaction.type == TxType.check_out)
+        .filter(Transaction.status == TransactionStatus.completed)
+        .filter(Product.product_stability.isnot(None))
+        .filter(TransactionLine.stability_cleared_at.is_(None))
+    )
+
+    expired_stability_pkg_ids: set[int] = set()
+    for line, tx, pkg, lot, prod in lines_q.all():
+        start_date = tx.created_at.date() if hasattr(tx.created_at, "date") else today
+        stability_expires = start_date + _timedelta(days=prod.product_stability or 0)
+        if pkg.expiration_date is not None:
+            # Earliest of package expiry and computed stability
+            stability_expires = min(stability_expires, pkg.expiration_date)
+        if stability_expires <= today:
+            expired_stability_pkg_ids.add(pkg.id)
+
+    return {
+        "expired_stock_count": int(expired_stock_count or 0),
+        "expired_stability_count": int(len(expired_stability_pkg_ids)),
+        "expiring_stock_count": int(expiring_stock_count or 0),
+    }
+
+
+# -------------------------------------------------
 # Scan-based allocation for non-expiring products (and general targeted picking)
 # -------------------------------------------------
 

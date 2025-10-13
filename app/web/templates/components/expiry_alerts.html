@@ -1,0 +1,37 @@
+{% set expired_total = (expiry_alerts.expired_stock_count or 0) + (expiry_alerts.expired_stability_count or 0) %}
+
+{% if expired_total > 0 %}
+<div class="p-4 rounded-md border border-red-300 bg-red-50 flex items-start justify-between">
+  <div class="text-sm text-red-800">
+    <strong class="font-semibold">Expired items require attention.</strong>
+    <div class="mt-1">
+      {{ expiry_alerts.expired_stock_count or 0 }} expired package{{ '' if (expiry_alerts.expired_stock_count or 0) == 1 else 's' }} in stock
+      {% if (expiry_alerts.expired_stability_count or 0) > 0 %} and {{ expiry_alerts.expired_stability_count }} expired in-use stability item{{ '' if (expiry_alerts.expired_stability_count or 0) == 1 else 's' }}{% endif %}.
+    </div>
+  </div>
+  <div class="ml-4 whitespace-nowrap text-sm">
+    <a href="/stock?filter=expired" class="text-red-700 underline hover:text-red-900">Review</a>
+  </div>
+  <!-- Not dismissible by design -->
+  <span class="sr-only">Expired banner</span>
+  
+</div>
+{% endif %}
+
+{% if show_expiring_banner and (expiry_alerts.expiring_stock_count or 0) > 0 %}
+<div class="p-4 rounded-md border border-yellow-300 bg-yellow-50 flex items-start justify-between">
+  <div class="text-sm text-amber-800">
+    <strong class="font-semibold">Expiring soon (next 7 days).</strong>
+    <div class="mt-1">
+      {{ expiry_alerts.expiring_stock_count }} package{{ '' if expiry_alerts.expiring_stock_count == 1 else 's' }} will expire in the next 7 days.
+    </div>
+  </div>
+  <div class="ml-4 flex items-center gap-3 whitespace-nowrap text-sm">
+    <a href="/stock?filter=expiring" class="text-yellow-700 underline hover:text-yellow-900">View</a>
+    <form method="post" action="/dismiss/expiring-banner" hx-post="/dismiss/expiring-banner" hx-target="closest div" hx-swap="outerHTML">
+      <button type="submit" class="text-yellow-700 hover:text-yellow-900">Dismiss</button>
+    </form>
+  </div>
+  <span class="sr-only">Expiring soon banner</span>
+</div>
+{% endif %}

@@ -17,6 +17,9 @@ class CheckInLine(BaseModel):
     units_per_package:   Optional[int] = Field(None, gt=0)
     notes:               Optional[str] = Field(None, max_length=500)
 
+    # Accept both the field name and alias when constructing
+    model_config = ConfigDict(populate_by_name=True)
+
 class CheckInBatch(BaseModel):
     note: Optional[str] = Field(None, max_length=200)
     lines: List[CheckInLine]

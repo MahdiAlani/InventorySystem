@@ -19,7 +19,7 @@ from app.models.storage_location import StorageLocation
 from app.services.product import get_product
 from app.services.transactions import get_transaction as get_transaction_service
 from app.services.users import list_users as list_users_service
-from app.services.inventory import list_user_pending_checkouts, list_product_stock, list_stock_by_category
+from app.services.inventory import list_user_pending_checkouts, list_product_stock, list_stock_by_category, get_dashboard_expiry_alerts
 from sqlalchemy import or_
 from app.web.utils import templates, get_base_template_context
 
@@ -274,17 +274,62 @@ def index(
         minutes_left = max(0, 10 - int(elapsed.total_seconds() // 60))
         tx.minutes_left = minutes_left # Add minutes_left directly to the Transaction object
 
+    # Expiry banners data
+    alerts = get_dashboard_expiry_alerts(db)
+
+    # Daily dismissal logic for expiring-soon banner
+    # Show only after 09:00 local (London) and only if not dismissed for today
+    now_london = _dt.datetime.now(ZoneInfo("Europe/London"))
+    show_expiring_banner = False
+    if now_london.hour >= 9:
+        dismissed_cookie = request.cookies.get("expiring_banner_dismissed")
+        # Expect value like YYYY-MM-DD for local date
+        today_str = now_london.date().isoformat()
+        show_expiring_banner = (dismissed_cookie != today_str)
+
+    ctx = get_base_template_context(
+        user,
+        request=request,
+        data=data,
+        sort_field=sort_field,
+        sort_dir=sort_dir,
+        pending=pending_txs,
+        expiry_alerts=alerts,
+        show_expiring_banner=show_expiring_banner,
+    )
+
     return templates.TemplateResponse(
         "index.html",
-        get_base_template_context(
-            user,
-            request=request,
-            data=data,
-            sort_field=sort_field,
-            sort_dir=sort_dir,
-            pending=pending_txs, # Pass the raw Transaction objects
-        ),
+        ctx,
     )
+
+
+@router.post("/dismiss/expiring-banner", response_class=HTMLResponse)
+def dismiss_expiring_banner(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Dismiss the expiring-soon banner for the rest of the current local (London) day.
+
+    Returns empty body with a Set-Cookie header.
+    """
+    now_london = _dt.datetime.now(ZoneInfo("Europe/London"))
+    today_str = now_london.date().isoformat()
+    resp = HTMLResponse("")
+    # Cookie scoped to path /, expires at start of next day 09:00 check (set 24h max-age is acceptable)
+    # Safer: expire at midnight London
+    tomorrow = now_london.replace(hour=0, minute=0, second=0, microsecond=0) + _dt.timedelta(days=1)
+    max_age = int((tomorrow - now_london).total_seconds())
+    resp.set_cookie(
+        key="expiring_banner_dismissed",
+        value=today_str,
+        max_age=max_age,
+        path="/",
+        httponly=False,
+        samesite="lax",
+    )
+    return resp
 
 
 @router.get("/transactions/{transaction_id}/edit-panel", response_class=HTMLResponse)

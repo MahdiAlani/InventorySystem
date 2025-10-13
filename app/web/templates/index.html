@@ -10,6 +10,7 @@
 {% block content %}
 <div class="py-10">
   <div class="mx-auto max-w-7xl px-6 space-y-8">
+    {% include "components/expiry_alerts.html" %}
 
     <!-- pending checkout banners -->
     {% if pending and pending|length > 0 %}

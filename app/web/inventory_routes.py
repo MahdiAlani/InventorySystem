@@ -130,9 +130,16 @@ def check_in_confirm(
             except ValueError:
                 raise HTTPException(status_code=400, detail="Invalid expiration date")
         else:
-            # Force None if product does not allow expiration dates
-            exp_date = None
+            # Optional: accept provided expiration if user entered one; otherwise None
+            if expiration and expiration[i]:
+                try:
+                    exp_date = date.fromisoformat(expiration[i])
+                except ValueError:
+                    raise HTTPException(status_code=400, detail="Invalid expiration date")
+            else:
+                exp_date = None
 
+        # Pass both field and alias for safety across Pydantic parsing paths
         lines.append(
             CheckInLine(
                 product_id=product_id[i],
@@ -141,6 +148,7 @@ def check_in_confirm(
                 storage_location_id=storage_location_id[i],
                 temp_on_arrival=temp_on_arrival[i] if temp_on_arrival else None,
                 expiration_date=exp_date,
+                expiration=exp_date,  # alias
             )
         )
 
@@ -212,7 +220,13 @@ def check_in_print(
                 except ValueError:
                     raise HTTPException(status_code=400, detail="Invalid expiration date")
             else:
-                exp_date = None
+                if expiration and expiration[i]:
+                    try:
+                        exp_date = date.fromisoformat(expiration[i])
+                    except ValueError:
+                        raise HTTPException(status_code=400, detail="Invalid expiration date")
+                else:
+                    exp_date = None
 
             lines.append(
                 CheckInLine(
@@ -222,6 +236,7 @@ def check_in_print(
                     storage_location_id=storage_location_id[i],
                     temp_on_arrival=temp_on_arrival[i] if temp_on_arrival else None,
                     expiration_date=exp_date,
+                    expiration=exp_date,  # alias
                 )
             )
 

@@ -69,16 +69,9 @@
       const apply = () => {
         const opt = productSelect.options[productSelect.selectedIndex];
         const allow = opt ? opt.getAttribute('data-allow-exp') === '1' : true;
-        if (!allow) {
-          expInput.value = '';
-          expInput.disabled = true;
-          expInput.required = false;
-          expInput.classList.add('bg-gray-100', 'text-gray-400');
-        } else {
-          expInput.disabled = false;
-          expInput.required = true;
-          expInput.classList.remove('bg-gray-100', 'text-gray-400');
-        }
+        // Always keep the field enabled; only toggle required based on allow_expiration
+        expInput.required = !!allow;
+        expInput.classList.remove('bg-gray-100', 'text-gray-400');
         updateExpirationHeaderStar();
         // Re-check validity when expiration requirement toggles
         checkFormValidity();
@@ -170,16 +163,9 @@
         if (expInput) {
           const opt = e.target.options[e.target.selectedIndex];
           const allow = opt ? opt.getAttribute('data-allow-exp') === '1' : true;
-          if (!allow) {
-            expInput.value = '';
-            expInput.disabled = true;
-            expInput.required = false;
-            expInput.classList.add('bg-gray-100', 'text-gray-400');
-          } else {
-            expInput.disabled = false;
-            expInput.required = true;
-            expInput.classList.remove('bg-gray-100', 'text-gray-400');
-          }
+          // Keep enabled; toggle required only
+          expInput.required = !!allow;
+          expInput.classList.remove('bg-gray-100', 'text-gray-400');
         }
         updateExpirationHeaderStar();
       }
