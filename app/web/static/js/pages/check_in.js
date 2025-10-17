@@ -14,6 +14,8 @@
   const batchInput = document.getElementById('batch-id');
 
   let printedOnce = false;
+  // Track currently open combobox for global behaviors
+  let currentOpen = null;
 
   // retry icon (inline SVG)
   const retryIcon =
@@ -63,12 +65,18 @@
     body.appendChild(tmpl.content.cloneNode(true));
     // Apply initial expiration enable/disable based on selected product (none -> keep enabled)
     const tr = body.lastElementChild;
-    const productSelect = tr.querySelector('select[name="product_id"]');
     const expInput = tr.querySelector('input[name="expiration"]');
-    if (productSelect && expInput) {
+    // Initialize combobox for product selection
+    initRowCombobox(tr);
+    if (expInput) {
       const apply = () => {
-        const opt = productSelect.options[productSelect.selectedIndex];
-        const allow = opt ? opt.getAttribute('data-allow-exp') === '1' : true;
+        // Read from selected hidden value in combobox list
+        const hidden = tr.querySelector('input[name="product_id"][data-combobox-value]');
+        let allow = true;
+        if (hidden && hidden.value) {
+          const opt = tr.querySelector(`[data-combobox-list] [role="option"][data-id="${hidden.value}"]`);
+          allow = opt ? opt.getAttribute('data-allow-exp') === '1' : true;
+        }
         // Always keep the field enabled; only toggle required based on allow_expiration
         expInput.required = !!allow;
         expInput.classList.remove('bg-gray-100', 'text-gray-400');
@@ -76,13 +84,175 @@
         // Re-check validity when expiration requirement toggles
         checkFormValidity();
       };
-      productSelect.addEventListener('change', apply);
+      // Hook into combobox selection change
+      tr.addEventListener('change', function (e) {
+        if (e.target && e.target.matches('input[name="product_id"][data-combobox-value]')) apply();
+      });
       // Ensure typing a date triggers validity re-evaluation
       expInput.addEventListener('input', checkFormValidity);
       expInput.addEventListener('change', checkFormValidity);
       apply();
     }
     checkFormValidity();
+  }
+
+  // Combobox utilities (parity with Check Out page)
+  function initRowCombobox(row) {
+    const root = row.querySelector('[data-combobox-root]');
+    if (!root) return;
+    const input = root.querySelector('[data-combobox-input]');
+    const hidden = root.querySelector('[data-combobox-value]');
+    const list = root.querySelector('[data-combobox-list]');
+    if (!input || !hidden || !list) return;
+
+    let activeIndex = -1;
+    const items = Array.from(list.querySelectorAll('[role="option"]'));
+    // Remember original parent; we will portal the list to <body> when open
+    const originalParent = list.parentElement;
+
+    const positionList = () => {
+      const rect = input.getBoundingClientRect();
+      Object.assign(list.style, {
+        position: 'fixed',
+        left: `${Math.max(0, rect.left)}px`,
+        top: `${rect.bottom}px`,
+        width: `${rect.width}px`,
+        maxHeight: '15rem',
+        overflow: 'auto',
+        zIndex: '9999',
+      });
+    };
+    const openList = () => {
+      // Close any other open combobox
+      if (currentOpen && currentOpen.close && currentOpen.input !== input) currentOpen.close();
+      // Portal to body for overlap
+      if (list.parentElement !== document.body) {
+        document.body.appendChild(list);
+      }
+      positionList();
+      list.classList.remove('hidden');
+      input.setAttribute('aria-expanded', 'true');
+      currentOpen = { root, input, list, close: closeList };
+    };
+    const closeList = () => {
+      list.classList.add('hidden');
+      input.setAttribute('aria-expanded', 'false');
+      activeIndex = -1;
+      updateActive();
+      // Move back into original parent to keep DOM tidy
+      if (list.parentElement === document.body && originalParent) {
+        originalParent.appendChild(list);
+        // Clear inline positioning when docked
+        list.style.position = '';
+        list.style.left = '';
+        list.style.top = '';
+        list.style.width = '';
+        list.style.maxHeight = '';
+        list.style.overflow = '';
+        list.style.zIndex = '';
+      }
+      if (currentOpen && currentOpen.input === input) currentOpen = null;
+    };
+    const updateActive = () => {
+      items.forEach((el, i) => {
+        el.classList.toggle('bg-gray-100', i === activeIndex);
+        el.setAttribute('aria-selected', i === activeIndex ? 'true' : 'false');
+      });
+      if (activeIndex >= 0 && items[activeIndex]) {
+        items[activeIndex].scrollIntoView({ block: 'nearest' });
+      }
+    };
+
+    const applyFilter = () => {
+      const q = (input.value || '').toLowerCase();
+      let anyVisible = false;
+      items.forEach((el) => {
+        const label = el.getAttribute('data-label') || '';
+        const show = !q || label.includes(q);
+        el.style.display = show ? '' : 'none';
+        if (show) anyVisible = true;
+      });
+      if (anyVisible) openList(); else closeList();
+      activeIndex = -1;
+      updateActive();
+      // If the current hidden value no longer matches the typed text, clear selection
+      if (hidden.value) {
+        const selected = items.find(el => el.dataset.id === hidden.value);
+        if (selected) {
+          const matches = (selected.getAttribute('data-label') || '').includes((input.value || '').toLowerCase());
+          if (!matches) {
+            hidden.value = '';
+            input.dataset.selectedId = '';
+            // Trigger change for downstream listeners
+            dispatchChange(row);
+          }
+        }
+      }
+    };
+
+    const pick = (el) => {
+      if (!el) return;
+      hidden.value = el.dataset.id || '';
+      input.value = (el.textContent || '').trim();
+      input.dataset.selectedId = hidden.value;
+      closeList();
+      // Notify change for expiration requirement and validity
+      dispatchChange(row);
+      checkFormValidity();
+    };
+
+    const move = (dir) => {
+      // dir = +1 or -1, skipping hidden items
+      const visible = items.filter(el => el.style.display !== 'none');
+      if (visible.length === 0) return;
+      const current = activeIndex >= 0 && items[activeIndex].style.display !== 'none' ? items[activeIndex] : null;
+      let idx = current ? visible.indexOf(current) : -1;
+      idx = (idx + dir + visible.length) % visible.length;
+      activeIndex = items.indexOf(visible[idx]);
+      updateActive();
+    };
+
+    // Events
+    // Do not auto-open on focus; open on click or typing instead
+    input.addEventListener('click', () => {
+      applyFilter();
+      openList();
+    });
+    input.addEventListener('input', () => {
+      hidden.value = '';
+      input.dataset.selectedId = '';
+      applyFilter();
+      openList();
+      checkFormValidity();
+    });
+    input.addEventListener('keydown', (e) => {
+      if (list.classList.contains('hidden')) {
+        if (e.key === 'ArrowDown') { applyFilter(); openList(); e.preventDefault(); }
+        return;
+      }
+      if (e.key === 'ArrowDown') { move(+1); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { move(-1); e.preventDefault(); }
+      else if (e.key === 'Enter') { if (activeIndex >= 0) { pick(items[activeIndex]); e.preventDefault(); } }
+      else if (e.key === 'Escape') { closeList(); }
+    });
+    list.addEventListener('mousedown', (e) => {
+      const li = e.target.closest('[role="option"]');
+      if (!li) return;
+      e.preventDefault(); // keep focus on input
+      pick(li);
+    });
+
+    // Keep dropdown anchored on scroll/resize
+    const relayout = () => { if (!list.classList.contains('hidden')) positionList(); };
+    window.addEventListener('scroll', relayout, true);
+    window.addEventListener('resize', relayout);
+  }
+
+  function dispatchChange(row) {
+    const selectProxy = row.querySelector('input[name="product_id"][data-combobox-value]');
+    if (!selectProxy) return;
+    const event = new Event('change', { bubbles: true });
+    selectProxy.dispatchEvent(event);
   }
 
   function checkFormValidity() {
@@ -98,17 +268,17 @@
     let allValid = rows.length > 0;
 
     rows.forEach(row => {
-      const productSelect = row.querySelector('select[name="product_id"]');
+      const productHidden = row.querySelector('input[name="product_id"][data-combobox-value]');
       const quantityInput = row.querySelector('input[name="quantity"]');
       const locationSelect = row.querySelector('select[name="storage_location_id"]');
       const expInput = row.querySelector('input[name="expiration"]');
       let requiresExp = false;
-      if (productSelect && productSelect.value) {
-        const opt = productSelect.options[productSelect.selectedIndex];
+      if (productHidden && productHidden.value) {
+        const opt = row.querySelector(`[data-combobox-list] [role="option"][data-id="${productHidden.value}"]`);
         requiresExp = opt ? opt.getAttribute('data-allow-exp') === '1' : false;
       }
       if (
-        !productSelect?.value ||
+        !productHidden?.value ||
         !quantityInput?.value ||
         !locationSelect?.value ||
         (requiresExp && (!expInput || !expInput.value))
@@ -153,7 +323,7 @@
     if (printedOnce) return; // frozen
     if (
       e.target.matches(
-        'select[name="product_id"], input[name="quantity"], select[name="storage_location_id"], input[name="expiration"]'
+        'input[name="product_id"][data-combobox-value], input[name="quantity"], select[name="storage_location_id"], input[name="expiration"]'
       )
     ) {
       // When product changes, toggle expiration input per row
@@ -161,8 +331,12 @@
         const tr = e.target.closest('tr');
         const expInput = tr?.querySelector('input[name="expiration"]');
         if (expInput) {
-          const opt = e.target.options[e.target.selectedIndex];
-          const allow = opt ? opt.getAttribute('data-allow-exp') === '1' : true;
+          const hidden = tr.querySelector('input[name="product_id"][data-combobox-value]');
+          let allow = true;
+          if (hidden && hidden.value) {
+            const opt = tr.querySelector(`[data-combobox-list] [role="option"][data-id="${hidden.value}"]`);
+            allow = opt ? opt.getAttribute('data-allow-exp') === '1' : true;
+          }
           // Keep enabled; toggle required only
           expInput.required = !!allow;
           expInput.classList.remove('bg-gray-100', 'text-gray-400');
@@ -180,6 +354,15 @@
     }
   });
 
+  // Initialize any pre-rendered rows (safety) and set up global click-away to close open combobox
+  Array.from(body.querySelectorAll('tr')).forEach(initRowCombobox);
+  document.addEventListener('click', (e) => {
+    if (!currentOpen) return;
+    const { input, list, close } = currentOpen;
+    if (input.contains(e.target) || list.contains(e.target)) return;
+    close && close();
+  });
+
   function updateExpirationHeaderStar() {
     // Show header star only if any row currently requires expiration
     const headerStar = document.querySelector('.exp-header-star');
@@ -187,10 +370,10 @@
     const rows = body.querySelectorAll('tr');
     let anyRequires = false;
     rows.forEach(row => {
-      const sel = row.querySelector('select[name="product_id"]');
+      const hidden = row.querySelector('input[name="product_id"][data-combobox-value]');
       const exp = row.querySelector('input[name="expiration"]');
-      if (!sel || !exp) return;
-      const opt = sel.options[sel.selectedIndex];
+      if (!hidden || !exp) return;
+      const opt = row.querySelector(`[data-combobox-list] [role="option"][data-id="${hidden.value}"]`);
       const allow = opt ? opt.getAttribute('data-allow-exp') === '1' : false;
       if (allow) anyRequires = true;
     });
