@@ -58,7 +58,7 @@ from app.services.departments import (
     delete_department as delete_department_service,
 )
 
-router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 # -------------------- Users --------------------
 
