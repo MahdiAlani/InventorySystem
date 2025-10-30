@@ -5,6 +5,8 @@ from app.db.sqlite import get_db
 from app.schemas.user import UserCreate, UserUpdate, UserRead
 from app.models.user import User
 from app.core.security import get_password_hash
+from typing import Optional, Tuple
+from app.models.enums import UserRole
 
 
 def list_users(db: Session = Depends(get_db)) -> list[User]:
@@ -39,8 +41,18 @@ def create_user(data: UserCreate, db: Session = Depends(get_db)) -> User:
     return user
 
 
-def update_user(user_id: int, data: UserUpdate, db: Session = Depends(get_db)) -> User:
-    """Update user core fields (email, first_name, last_name)."""
+def update_user(
+    user_id: int,
+    data: UserUpdate,
+    db: Session = Depends(get_db),
+    *,
+    role: Optional[UserRole] = None,
+    password: Optional[str] = None,
+) -> Tuple[User, bool]:
+    """Update user core fields and optionally role/password.
+
+    Returns (user, changed) where `changed` indicates whether any field was actually updated.
+    """
     user: User | None = db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
@@ -52,23 +64,30 @@ def update_user(user_id: int, data: UserUpdate, db: Session = Depends(get_db)) -
 
     update_dict = data.model_dump(exclude_unset=True)
 
-    # Handle role if provided (may come via additional field not in schema)
-    role_val = getattr(data, 'role', None)
-    if role_val is not None:
-        update_dict['role'] = role_val
+    changed = False
 
+    # Apply core field updates and detect changes
     for field, value in update_dict.items():
-        setattr(user, field, value)
-    
-    # Handle password update via attribute
-    password_val = getattr(data, 'password', None)
-    if password_val:
-        user.password_hash = get_password_hash(password_val)
+        if getattr(user, field) != value:
+            setattr(user, field, value)
+            changed = True
 
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-    return user
+    # Optional role update via explicit kwarg
+    if role is not None and getattr(user, "role", None) != role:
+        user.role = role
+        changed = True
+
+    # Optional password update via explicit kwarg
+    if password:
+        user.password_hash = get_password_hash(password)
+        changed = True
+
+    if changed:
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    return user, changed
 
 # Additional – update role & password via dedicated helpers
 from app.schemas.user import UserRoleUpdate, UserPasswordUpdate

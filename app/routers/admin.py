@@ -74,7 +74,8 @@ def create_user(data: UserCreate, db: Session = Depends(get_db)):
 
 @router.put("/users/{user_id}", response_model=UserRead)
 def update_user(user_id: int, data: UserAdminUpdate, db: Session = Depends(get_db)):
-    return update_user_service(user_id, data, db)
+    user, _changed = update_user_service(user_id, data, db)
+    return user
 
 
 @router.delete("/users/{user_id}")
