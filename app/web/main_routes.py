@@ -387,7 +387,6 @@ def get_notifications(
             
             notifications.append({
                 "type": "warning",
-                "icon": "⏱️",
                 "title": "Pending Checkout",
                 "message": f"{product_list} expires in {tx.minutes_left} minute{'s' if tx.minutes_left != 1 else ''}",
                 "count": len(tx.transaction_lines),
