@@ -262,40 +262,12 @@ def index(
         "limit": LIMIT,
     }
 
-    # Pending check-outs for banner display (per-user)
-    pending_txs = list_user_pending_checkouts(db, user.id)
-    for tx in pending_txs:
-        created_aware = (
-            tx.created_at.replace(tzinfo=_dt.timezone.utc)
-            if tx.created_at.tzinfo is None
-            else tx.created_at
-        )
-        elapsed = _dt.datetime.now(_dt.timezone.utc) - created_aware
-        minutes_left = max(0, 10 - int(elapsed.total_seconds() // 60))
-        tx.minutes_left = minutes_left # Add minutes_left directly to the Transaction object
-
-    # Expiry banners data
-    alerts = get_dashboard_expiry_alerts(db)
-
-    # Daily dismissal logic for expiring-soon banner
-    # Show only after 09:00 local (London) and only if not dismissed for today
-    now_london = _dt.datetime.now(ZoneInfo("Europe/London"))
-    show_expiring_banner = False
-    if now_london.hour >= 9:
-        dismissed_cookie = request.cookies.get("expiring_banner_dismissed")
-        # Expect value like YYYY-MM-DD for local date
-        today_str = now_london.date().isoformat()
-        show_expiring_banner = (dismissed_cookie != today_str)
-
     ctx = get_base_template_context(
         user,
         request=request,
         data=data,
         sort_field=sort_field,
         sort_dir=sort_dir,
-        pending=pending_txs,
-        expiry_alerts=alerts,
-        show_expiring_banner=show_expiring_banner,
     )
 
     return templates.TemplateResponse(
@@ -330,6 +302,107 @@ def dismiss_expiring_banner(
         samesite="lax",
     )
     return resp
+
+
+@router.get("/api/notifications")
+def get_notifications(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Get all current notifications for the user.
+    
+    Returns JSON with notification data:
+    - priority: 'critical' (red), 'warning' (yellow), or 'none'
+    - notifications: list of notification objects with type, message, count, link
+    """
+    from fastapi.responses import JSONResponse
+    
+    # Get expiry alerts
+    alerts = get_dashboard_expiry_alerts(db)
+    
+    # Get pending checkouts for this user
+    pending_txs = list_user_pending_checkouts(db, user.id)
+    for tx in pending_txs:
+        created_aware = (
+            tx.created_at.replace(tzinfo=_dt.timezone.utc)
+            if tx.created_at.tzinfo is None
+            else tx.created_at
+        )
+        elapsed = _dt.datetime.now(_dt.timezone.utc) - created_aware
+        minutes_left = max(0, 10 - int(elapsed.total_seconds() // 60))
+        tx.minutes_left = minutes_left
+    
+    notifications = []
+    has_critical = False
+    has_warning = False
+    
+    # Critical: Expired stock
+    expired_total = (alerts.get("expired_stock_count", 0) or 0) + (alerts.get("expired_stability_count", 0) or 0)
+    if expired_total > 0:
+        has_critical = True
+        expired_stock = alerts.get("expired_stock_count", 0) or 0
+        expired_stability = alerts.get("expired_stability_count", 0) or 0
+        
+        msg_parts = []
+        if expired_stock > 0:
+            msg_parts.append(f"{expired_stock} expired package{'s' if expired_stock != 1 else ''} in stock")
+        if expired_stability > 0:
+            msg_parts.append(f"{expired_stability} expired in-use stability item{'s' if expired_stability != 1 else ''}")
+        
+        notifications.append({
+            "type": "critical",
+            "title": "Expired Items",
+            "message": " and ".join(msg_parts),
+            "count": expired_total,
+            "link": "/stock?filter=expired"
+        })
+    
+    # Warning: Expiring soon (next 7 days)
+    expiring_count = alerts.get("expiring_stock_count", 0) or 0
+    if expiring_count > 0:
+        has_warning = True
+        notifications.append({
+            "type": "warning",
+            "title": "Expiring Soon",
+            "message": f"{expiring_count} package{'s' if expiring_count != 1 else ''} expiring in next 7 days",
+            "count": expiring_count,
+            "link": "/stock?filter=expiring"
+        })
+    
+    # Warning: Pending checkouts
+    if pending_txs:
+        has_warning = True
+        for tx in pending_txs:
+            # Get product names from transaction lines
+            product_names = []
+            for line in tx.transaction_lines:
+                if line.package and line.package.lot and line.package.lot.product:
+                    product_names.append(line.package.lot.product.name)
+            
+            # Show up to 3 products
+            product_list = ", ".join(product_names[:3])
+            if len(product_names) > 3:
+                product_list += f" and {len(product_names) - 3} more"
+            
+            notifications.append({
+                "type": "warning",
+                "title": "Pending Checkout",
+                "message": f"{product_list} expires in {tx.minutes_left} minute{'s' if tx.minutes_left != 1 else ''}",
+                "count": len(tx.transaction_lines),
+                "link": f"/check-out/pick?checkout_id={tx.id}",
+                "action_text": "Resume",
+                "cancel_link": f"/check-out/cancel?checkout_id={tx.id}"
+            })
+    
+    # Determine overall priority
+    priority = "critical" if has_critical else ("warning" if has_warning else "none")
+    
+    return JSONResponse({
+        "priority": priority,
+        "notifications": notifications,
+        "total_count": len(notifications)
+    })
 
 
 @router.get("/transactions/{transaction_id}/edit-panel", response_class=HTMLResponse)
