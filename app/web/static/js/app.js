@@ -1,7 +1,11 @@
 import Notifications from './notifications.js';
+import NotificationBadge from './notifications_badge.js';
 
 const notifier = new Notifications();
 window.notifier = notifier;
+
+// Initialize notification badge (if on authenticated page)
+window.notificationBadge = new NotificationBadge();
 
 // Helper for client-side code to trigger toasts in the same unified way
 window.toast = function (message, success = true, redirect = null) {
