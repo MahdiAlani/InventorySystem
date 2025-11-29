@@ -31,6 +31,7 @@
     <thead class="text-xs text-gray-700 uppercase bg-gray-50">
       <tr>
         {{ th('Product',  'product') }}
+        {{ th('Department',      'department') }}
         {{ th('Lot',      'lot') }}
         {{ th('User',     'user') }}
         {{ th('Qty',      'qty',  default_dir='desc') }}
@@ -45,6 +46,7 @@
         {% for t in data.transactions %}
         <tr class="bg-white border-b hover:bg-gray-50">
           <td class="px-6 py-4 font-medium text-gray-900">{{ t.product.name }}</td>
+          <td class="px-6 py-4">{{ t.product.department.name if t.product.department else '-' }}</td>
           <td class="px-6 py-4">{{ t.lot.code }}</td>
           <td class="px-6 py-4">{{ t.user.first_name }} {{ t.user.last_name }}</td>
           <td class="px-6 py-4">{{ t.quantity }} {{ t.unit_of_measure.symbol }}</td>
@@ -101,7 +103,7 @@
         </tr>
         {# details row #}
         <tr id="details-{{ t.id }}" class="hidden">
-          <td colspan="7" class="px-6 py-4 bg-gray-50">
+          <td colspan="8" class="px-6 py-4 bg-gray-50">
               <div class="text-sm">
                 <div class="flex items-center justify-between mb-2">
                   <div class="font-semibold">Transaction details</div>
@@ -156,7 +158,7 @@
         {% endfor %}
       {% else %}
         <tr class="bg-white border-b">
-          <td colspan="7" class="px-6 py-4 text-center text-gray-500">No transactions found</td>
+          <td colspan="8" class="px-6 py-4 text-center text-gray-500">No transactions found</td>
         </tr>
       {% endif %}
     </tbody>

@@ -162,11 +162,18 @@ def index(
         db.query(Transaction)
         .options(
             joinedload(Transaction.user),
+            # Eager-load product -> uom
             joinedload(Transaction.transaction_lines)
             .joinedload(TransactionLine.package)
             .joinedload(Package.lot)
             .joinedload(Lot.product)
             .joinedload(Product.uom),
+            # Eager-load product -> department (separate branch from product)
+            joinedload(Transaction.transaction_lines)
+            .joinedload(TransactionLine.package)
+            .joinedload(Package.lot)
+            .joinedload(Lot.product)
+            .joinedload(Product.department),
         )
     )
 
@@ -217,12 +224,21 @@ def index(
         utc_aware = tx.created_at.replace(tzinfo=timezone.utc)
         london_dt = utc_aware.astimezone(ZoneInfo("Europe/London"))
 
+        # Department name (safe fallback)
+        dept_name = "-"
+        if lines:
+            try:
+                dept_obj = first_product.department
+                dept_name = getattr(dept_obj, "name", "-") if dept_obj else "-"
+            except Exception:
+                dept_name = "-"
+
         rows.append(
             {
                 "id": tx.id,
                 "type": tx.type.value,
                 "created_at": london_dt,
-                "product": {"name": product_name},
+                "product": {"name": product_name, "department": {"name": dept_name}},
                 "lot": {"code": lot_code},
                 "user": {
                     "first_name": getattr(tx.user, "first_name", ""),
