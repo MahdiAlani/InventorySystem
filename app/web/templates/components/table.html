@@ -1,43 +1,127 @@
 {# macros/table.html #}
 {% macro table(data, sort_field='', sort_dir='desc') %}
-{% macro th(label, field, default_dir='asc') %}
+{% macro th(label, field, default_dir='asc', filterable=false, filter_type='', filter_key='') %}
   {% set is_active = sort_field == field %}
   {% set next_dir  = 'desc' if (is_active and sort_dir == 'asc') else 'asc' %}
   {% set rotation  = 'rotate-0' if (not is_active or sort_dir == 'desc') else '-rotate-180' %}
   {% set color     = '[#11485B]' if is_active else 'gray-400' %}
-  <th class="px-6 py-3">
-    <a href="?sort={{ field }}_{{ next_dir }}" class="flex items-center gap-1 select-none">
-      {{ label }}
-      <svg class="w-3 h-3 transform {{ rotation }} text-{{ color }}"
-           xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
-        <path d="M5 7h10l-5 6-5-6Z"/>
-      </svg>
-    </a>
+  {% set is_filtered = (filter_key == 'product_filter' and product_filter) or (filter_key == 'department_filter' and department_filter) or (filter_key == 'lot_filter' and lot_filter) or (filter_key == 'user_filter' and user_filter) or (filter_key == 'date_filter' and (start_date or end_date)) %}
+  <th class="px-6 py-3 relative">
+    <div class="flex items-center gap-1">
+      <a href="{{ build_url(sort=field + '_' + next_dir) }}" class="flex items-center gap-1 select-none">
+        {{ label }}
+        <svg class="w-3 h-3 transform {{ rotation }} text-{{ color }}"
+             xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
+          <path d="M5 7h10l-5 6-5-6Z"/>
+        </svg>
+      </a>
+      {% if filterable %}
+      <button class="filter-trigger ml-1" data-filter="{{ field }}" data-filter-type="{{ filter_type }}">
+        <svg class="w-3 h-3 {{ 'text-[#11485B]' if is_filtered else 'text-gray-400' }}" fill="currentColor" viewBox="0 0 20 20">
+          <path d="M3 3h14l-6 8v6l-2-1v-5L3 3z"/>
+        </svg>
+      </button>
+      {% endif %}
+    </div>
   </th>
 {% endmacro %}
 
+{% macro build_url(sort='', page='') %}
+  {%- set params = [] -%}
+  {# Add sort parameter #}
+  {%- if sort -%}
+    {%- set _ = params.append('sort=' + sort) -%}
+  {%- elif sort_field and sort_dir -%}
+    {%- set _ = params.append('sort=' + sort_field + '_' + sort_dir) -%}
+  {%- endif -%}
+  {# Add page parameter #}
+  {%- if page -%}
+    {%- set _ = params.append('page=' + page|string) -%}
+  {%- endif -%}
+  {# Preserve all filter parameters #}
+  {%- if product_filter -%}
+    {%- set _ = params.append('product_filter=' + product_filter|urlencode) -%}
+  {%- endif -%}
+  {%- if department_filter -%}
+    {%- set _ = params.append('department_filter=' + department_filter|urlencode) -%}
+  {%- endif -%}
+  {%- if lot_filter -%}
+    {%- set _ = params.append('lot_filter=' + lot_filter|urlencode) -%}
+  {%- endif -%}
+  {%- if user_filter -%}
+    {%- set _ = params.append('user_filter=' + user_filter|urlencode) -%}
+  {%- endif -%}
+  {%- if type_filter -%}
+    {%- set _ = params.append('type_filter=' + type_filter|urlencode) -%}
+  {%- endif -%}
+  {%- if status_filter -%}
+    {%- set _ = params.append('status_filter=' + status_filter|urlencode) -%}
+  {%- endif -%}
+  {%- if start_date -%}
+    {%- set _ = params.append('start_date=' + start_date|urlencode) -%}
+  {%- endif -%}
+  {%- if end_date -%}
+    {%- set _ = params.append('end_date=' + end_date|urlencode) -%}
+  {%- endif -%}
+  ?{{ params|join('&') }}
+{%- endmacro %}
+
 <div class="relative overflow-x-auto shadow-md sm:rounded-lg">
-  <div class="flex items-center justify-between mb-2">
-    <div></div>
-    {% if is_admin %}
+  <!-- Active Filters & Clear Button -->
+  {% set has_filters = product_filter or department_filter or lot_filter or user_filter or type_filter or status_filter or start_date or end_date %}
+  {% if has_filters or is_admin %}
+  <div class="flex items-center justify-between mb-3">
     <div class="flex items-center gap-2">
-      <input type="date" data-date-start class="h-9 px-2 border-gray-300 rounded-md text-xs" title="Start date" />
-      <input type="date" data-date-end class="h-9 px-2 border-gray-300 rounded-md text-xs" title="End date" />
-      <a href="/admin/export/transactions.csv" data-export-link class="inline-flex items-center h-9 px-3 whitespace-nowrap leading-none border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-xs">Export CSV</a>
+      {% if has_filters %}
+      <span class="text-xs text-gray-600">Filters active</span>
+      <button type="button" id="clear-all-filters" class="text-xs text-[#11485B] hover:underline font-medium">Clear all</button>
+      {% endif %}
     </div>
+    {% if is_admin %}
+    <a href="/admin/export/transactions.csv" id="export-csv-link" class="inline-flex items-center h-8 px-3 text-xs border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50">Export CSV</a>
     {% endif %}
   </div>
+  {% endif %}
+
+  <!-- Results Info -->
+  {% if data and data.total %}
+  {% set has_filters = product_filter or department_filter or lot_filter or user_filter or type_filter or status_filter or start_date or end_date %}
+  {% if has_filters %}
+  <div class="mb-3 text-sm text-gray-600">
+    <span class="font-medium">{{ data.total }}</span> transaction{{ 's' if data.total != 1 else '' }} found matching your filters
+  </div>
+  {% endif %}
+  {% endif %}
   <table class="w-full text-sm text-left text-gray-500">
     <thead class="text-xs text-gray-700 uppercase bg-gray-50">
       <tr>
-        {{ th('Product',  'product') }}
-        {{ th('Department',      'department') }}
-        {{ th('Lot',      'lot') }}
-        {{ th('User',     'user') }}
+        {{ th('Product',  'product', filterable=true, filter_type='text', filter_key='product_filter') }}
+        {{ th('Department', 'department', filterable=true, filter_type='select', filter_key='department_filter') }}
+        {{ th('Lot',      'lot', filterable=true, filter_type='text', filter_key='lot_filter') }}
+        {{ th('User',     'user', filterable=true, filter_type='select', filter_key='user_filter') }}
         {{ th('Qty',      'qty',  default_dir='desc') }}
-        {{ th('Date',     'date', default_dir='desc') }}
-        <th class="px-6 py-3">Type</th>
-        <th class="px-6 py-3"><span class="sr-only">Expand</span></th>
+        {{ th('Date',     'date', default_dir='desc', filterable=true, filter_type='date', filter_key='date_filter') }}
+        <th class="px-6 py-3 relative">
+          <div class="flex items-center gap-1">
+            Type
+            <button class="filter-trigger ml-1" data-filter="type">
+              <svg class="w-3 h-3 {{ 'text-[#11485B]' if type_filter else 'text-gray-400' }}" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M3 3h14l-6 8v6l-2-1v-5L3 3z"/>
+              </svg>
+            </button>
+          </div>
+        </th>
+        <th class="px-6 py-3 relative">
+          <div class="flex items-center gap-1">
+            Status
+            <button class="filter-trigger ml-1" data-filter="status">
+              <svg class="w-3 h-3 {{ 'text-[#11485B]' if status_filter else 'text-gray-400' }}" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M3 3h14l-6 8v6l-2-1v-5L3 3z"/>
+              </svg>
+            </button>
+          </div>
+        </th>
+        <th class="pl-2 pr-2 py-3"><span class="sr-only">Actions</span></th>
       </tr>
     </thead>
 
@@ -58,8 +142,9 @@
               <span class="bg-red-100 text-red-800 text-xs font-medium px-2.5 py-0.5 rounded">Check Out</span>
             {% endif %}
           </td>
-          <td class="px-6 py-4 text-right">
-            <span class="inline-flex items-center mr-2" title="Status: {{ (t.status or '') | title }}">
+          <td class="pl-2 pr-2 py-4">
+            <div class="flex items-center justify-center gap-1.5">
+            <span class="inline-flex items-center" title="Status: {{ (t.status or '') | title }}">
               {% if t.status == 'completed' %}
               <!-- Check circle -->
               <svg class="w-4 h-4 text-green-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.707a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293A1 1 0 106.293 10.707l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
@@ -80,7 +165,7 @@
               <svg class="w-4 h-4 text-gray-300" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><circle cx="10" cy="10" r="3"/></svg>
               {% endif %}
             </span>
-            <button data-transaction-id="{{ t.id }}" class="toggle-details text-gray-600 hover:text-gray-900 mr-2">
+            <button data-transaction-id="{{ t.id }}" class="toggle-details text-gray-600 hover:text-gray-900">
               <svg id="icon-{{ t.id }}" class="w-4 h-4 transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
                 <path d="M5 8l5 5 5-5H5z"/>
               </svg>
@@ -99,11 +184,12 @@
             >Edit</button>
             {% endif %}
             {% endif %}
+            </div>
           </td>
         </tr>
         {# details row #}
         <tr id="details-{{ t.id }}" class="hidden">
-          <td colspan="8" class="px-6 py-4 bg-gray-50">
+          <td colspan="9" class="px-6 py-4 bg-gray-50">
               <div class="text-sm">
                 <div class="flex items-center justify-between mb-2">
                   <div class="font-semibold">Transaction details</div>
@@ -158,7 +244,7 @@
         {% endfor %}
       {% else %}
         <tr class="bg-white border-b">
-          <td colspan="8" class="px-6 py-4 text-center text-gray-500">No transactions found</td>
+          <td colspan="9" class="px-6 py-4 text-center text-gray-500">No transactions found</td>
         </tr>
       {% endif %}
     </tbody>
@@ -175,7 +261,7 @@
         {% set total_pages = ((data.total - 1) // data.limit) + 1 %}
         {% set current_page = (data.offset // data.limit) + 1 %}
         <li>
-          <a href="?page={{ current_page - 1 if current_page > 1 else 1 }}&sort={{ sort_field }}_{{ sort_dir }}"
+          <a href="{{ build_url(page=(current_page - 1 if current_page > 1 else 1)|string) }}"
              class="flex items-center justify-center px-3 h-8 ms-0 leading-tight text-gray-500 bg-white border border-gray-300 rounded-s-lg hover:bg-gray-100 hover:text-gray-700 {% if current_page == 1 %}opacity-50 cursor-not-allowed{% endif %}">
             Previous
           </a>
@@ -183,7 +269,7 @@
 
         {# First page #}
         <li>
-          <a href="?page=1&sort={{ sort_field }}_{{ sort_dir }}"
+          <a href="{{ build_url(page='1') }}"
              class="flex items-center justify-center px-3 h-8 leading-tight {% if current_page == 1 %}text-blue-600 bg-blue-50 hover:bg-blue-100 hover:text-blue-700{% else %}text-gray-500 bg-white hover:bg-gray-100 hover:text-gray-700{% endif %} border border-gray-300">
             1
           </a>
@@ -200,7 +286,7 @@
         {% for page in range(current_page - 2, current_page + 3) %}
           {% if page > 1 and page < total_pages %}
           <li>
-            <a href="?page={{ page }}&sort={{ sort_field }}_{{ sort_dir }}"
+            <a href="{{ build_url(page=page|string) }}"
                {% if page == current_page %}
                aria-current="page"
                class="flex items-center justify-center px-3 h-8 text-blue-600 border border-gray-300 bg-blue-50 hover:bg-blue-100 hover:text-blue-700"
@@ -223,7 +309,7 @@
         {# Last page #}
         {% if total_pages > 1 %}
         <li>
-          <a href="?page={{ total_pages }}&sort={{ sort_field }}_{{ sort_dir }}"
+          <a href="{{ build_url(page=total_pages|string) }}"
              class="flex items-center justify-center px-3 h-8 leading-tight {% if current_page == total_pages %}text-blue-600 bg-blue-50 hover:bg-blue-100 hover:text-blue-700{% else %}text-gray-500 bg-white hover:bg-gray-100 hover:text-gray-700{% endif %} border border-gray-300">
             {{ total_pages }}
           </a>
@@ -232,7 +318,7 @@
 
         {# Next button #}
         <li>
-          <a href="?page={{ current_page + 1 if current_page < total_pages else total_pages }}&sort={{ sort_field }}_{{ sort_dir }}"
+          <a href="{{ build_url(page=(current_page + 1 if current_page < total_pages else total_pages)|string) }}"
              class="flex items-center justify-center px-3 h-8 leading-tight text-gray-500 bg-white border border-gray-300 rounded-e-lg hover:bg-gray-100 hover:text-gray-700 {% if current_page == total_pages %}opacity-50 cursor-not-allowed{% endif %}">
             Next
           </a>
@@ -240,6 +326,96 @@
       </ul>
     </nav>
   {% endif %}
+
+<!-- Filter Dropdown Menus (Excel-style) -->
+<div id="filter-dropdown" class="hidden fixed z-50 bg-white border border-gray-300 rounded-md shadow-lg min-w-[200px] overflow-hidden" style="top: 0; left: 0;">
+  <!-- Product Filter -->
+  <div id="filter-product" class="filter-panel hidden p-3">
+    <input type="text" id="filter-input-product" placeholder="Search..." class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded mb-2 focus:border-[#11485B] focus:ring-1 focus:ring-[#11485B]" value="{{ product_filter }}">
+    <div class="flex gap-2 mt-2">
+      <button class="apply-filter flex-1 px-2 py-1.5 text-xs bg-[#11485B] text-white rounded hover:bg-[#0d3849]">OK</button>
+      <button class="clear-filter flex-1 px-2 py-1.5 text-xs border border-gray-300 rounded hover:bg-gray-50">Clear</button>
+    </div>
+  </div>
+  
+  <!-- Department Filter -->
+  <div id="filter-department" class="filter-panel hidden p-3">
+    <select id="filter-input-department" class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded mb-2 focus:border-[#11485B] focus:ring-1 focus:ring-[#11485B]">
+      <option value="">All</option>
+      {% for dept in all_departments %}
+      <option value="{{ dept.id }}" {% if department_filter == dept.id|string %}selected{% endif %}>{{ dept.name }}</option>
+      {% endfor %}
+    </select>
+    <div class="flex gap-2 mt-2">
+      <button class="apply-filter flex-1 px-2 py-1.5 text-xs bg-[#11485B] text-white rounded hover:bg-[#0d3849]">OK</button>
+      <button class="clear-filter flex-1 px-2 py-1.5 text-xs border border-gray-300 rounded hover:bg-gray-50">Clear</button>
+    </div>
+  </div>
+  
+  <!-- Lot Filter -->
+  <div id="filter-lot" class="filter-panel hidden p-3">
+    <input type="text" id="filter-input-lot" placeholder="Search..." class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded mb-2 focus:border-[#11485B] focus:ring-1 focus:ring-[#11485B]" value="{{ lot_filter }}">
+    <div class="flex gap-2 mt-2">
+      <button class="apply-filter flex-1 px-2 py-1.5 text-xs bg-[#11485B] text-white rounded hover:bg-[#0d3849]">OK</button>
+      <button class="clear-filter flex-1 px-2 py-1.5 text-xs border border-gray-300 rounded hover:bg-gray-50">Clear</button>
+    </div>
+  </div>
+  
+  <!-- User Filter -->
+  <div id="filter-user" class="filter-panel hidden p-3">
+    <select id="filter-input-user" class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded mb-2 focus:border-[#11485B] focus:ring-1 focus:ring-[#11485B]">
+      <option value="">All</option>
+      {% for u in all_users %}
+      <option value="{{ u.id }}" {% if user_filter == u.id|string %}selected{% endif %}>{{ u.first_name }} {{ u.last_name }}</option>
+      {% endfor %}
+    </select>
+    <div class="flex gap-2 mt-2">
+      <button class="apply-filter flex-1 px-2 py-1.5 text-xs bg-[#11485B] text-white rounded hover:bg-[#0d3849]">OK</button>
+      <button class="clear-filter flex-1 px-2 py-1.5 text-xs border border-gray-300 rounded hover:bg-gray-50">Clear</button>
+    </div>
+  </div>
+  
+  <!-- Date Filter -->
+  <div id="filter-date" class="filter-panel hidden p-3">
+    <label class="block text-xs text-gray-600 mb-1">From:</label>
+    <input type="date" id="filter-input-start-date" class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded mb-2 focus:border-[#11485B] focus:ring-1 focus:ring-[#11485B]" value="{{ start_date }}">
+    <label class="block text-xs text-gray-600 mb-1">To:</label>
+    <input type="date" id="filter-input-end-date" class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded mb-2 focus:border-[#11485B] focus:ring-1 focus:ring-[#11485B]" value="{{ end_date }}">
+    <div class="flex gap-2 mt-2">
+      <button class="apply-filter flex-1 px-2 py-1.5 text-xs bg-[#11485B] text-white rounded hover:bg-[#0d3849]">OK</button>
+      <button class="clear-filter flex-1 px-2 py-1.5 text-xs border border-gray-300 rounded hover:bg-gray-50">Clear</button>
+    </div>
+  </div>
+  
+  <!-- Type Filter -->
+  <div id="filter-type" class="filter-panel hidden p-3">
+    <select id="filter-input-type" class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded mb-2 focus:border-[#11485B] focus:ring-1 focus:ring-[#11485B]">
+      <option value="">All</option>
+      {% for t in tx_types %}
+      <option value="{{ t }}" {% if type_filter == t %}selected{% endif %}>{{ t.replace('_', ' ').title() }}</option>
+      {% endfor %}
+    </select>
+    <div class="flex gap-2 mt-2">
+      <button class="apply-filter flex-1 px-2 py-1.5 text-xs bg-[#11485B] text-white rounded hover:bg-[#0d3849]">OK</button>
+      <button class="clear-filter flex-1 px-2 py-1.5 text-xs border border-gray-300 rounded hover:bg-gray-50">Clear</button>
+    </div>
+  </div>
+  
+  <!-- Status Filter -->
+  <div id="filter-status" class="filter-panel hidden p-3">
+    <select id="filter-input-status" class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded mb-2 focus:border-[#11485B] focus:ring-1 focus:ring-[#11485B]">
+      <option value="">All</option>
+      {% for s in tx_statuses %}
+      <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>{{ s.title() }}</option>
+      {% endfor %}
+    </select>
+    <div class="flex gap-2 mt-2">
+      <button class="apply-filter flex-1 px-2 py-1.5 text-xs bg-[#11485B] text-white rounded hover:bg-[#0d3849]">OK</button>
+      <button class="clear-filter flex-1 px-2 py-1.5 text-xs border border-gray-300 rounded hover:bg-gray-50">Clear</button>
+    </div>
+  </div>
+</div>
+
 </div>
 
 {% endmacro %}
