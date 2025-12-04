@@ -446,6 +446,47 @@ def get_notifications(
             "link": "/stock?filter=expired"
         })
     
+    # Warning: Low stock (at or below reorder threshold)
+    from sqlalchemy import func
+    from app.models.enums import PackageStatus
+    from app.models.product import Product
+    from app.models.lot import Lot
+    from app.models.package import Package
+    
+    low_stock_products = []
+    products = db.query(Product).filter(Product.reorder_threshold > 0).all()
+    for product in products:
+        unopened_count = (
+            db.query(func.count(Package.id))
+            .join(Lot, Package.lot_id == Lot.id)
+            .filter(
+                Lot.product_id == product.id,
+                Package.status == PackageStatus.stock,
+                Package.reserved_by_id.is_(None),
+                Package.units_remaining == product.units_per_package,
+            )
+            .scalar()
+            or 0
+        )
+        if unopened_count <= product.reorder_threshold:
+            low_stock_products.append(product.name)
+    
+    if low_stock_products:
+        has_warning = True
+        count = len(low_stock_products)
+        # Show up to 3 product names
+        product_list = ", ".join(low_stock_products[:3])
+        if count > 3:
+            product_list += f" and {count - 3} more"
+        
+        notifications.append({
+            "type": "warning",
+            "title": "Low Stock",
+            "message": f"{count} product{'s' if count != 1 else ''} at or below reorder threshold: {product_list}",
+            "count": count,
+            "link": "/stock?filter=low"
+        })
+    
     # Warning: Expiring soon (next 7 days)
     expiring_count = alerts.get("expiring_stock_count", 0) or 0
     if expiring_count > 0:
