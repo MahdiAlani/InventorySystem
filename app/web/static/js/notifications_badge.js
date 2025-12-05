@@ -161,7 +161,7 @@ class NotificationBadge {
       `;
     
     return `
-      <div class="border-b border-gray-100 last:border-b-0">
+      <div class="border-b border-gray-100">
         <div class="p-4 ${bgColor} border-l-4 ${borderColor} hover:bg-opacity-75 transition-colors">
           <div class="flex-1 min-w-0">
             <p class="text-sm font-semibold ${titleColor}">${notif.title}</p>

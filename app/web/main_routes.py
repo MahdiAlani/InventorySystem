@@ -117,8 +117,17 @@ def index(
     page: int = 1,
     sort: str | None = None,
     user: User = Depends(get_current_user),
+    # Filter parameters
+    product_filter: str | None = None,
+    department_filter: str | None = None,
+    lot_filter: str | None = None,
+    user_filter: str | None = None,
+    type_filter: str | None = None,
+    status_filter: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
 ):
-    """Render dashboard with paginated + sortable transactions table."""
+    """Render dashboard with paginated + sortable + filterable transactions table."""
 
     LIMIT = 25  # rows per page
     page = max(page, 1)
@@ -132,7 +141,7 @@ def index(
         # Expected format: "field_dir", e.g. "product_asc"
         try:
             sf, sd = sort.split("_")
-            if sf in {"product", "lot", "user", "qty", "date"}:
+            if sf in {"product", "lot", "user", "qty", "date", "department"}:
                 sort_field = sf
             if sd in {"asc", "desc"}:
                 sort_dir = sd
@@ -140,10 +149,9 @@ def index(
             pass  # ignore malformed values
 
     # Map field to SQLAlchemy column expression
+    # Note: product, lot, and department are sorted in Python after aggregation
     col_map = {
-        "product": Product.name,
-        "lot": Lot.serial,
-        "user": Transaction.user_id,  # for now order by id; can join to user names
+        "user": Transaction.user_id,
         "qty": TransactionLine.quantity_change,
         "date": Transaction.created_at,
     }
@@ -162,13 +170,38 @@ def index(
         db.query(Transaction)
         .options(
             joinedload(Transaction.user),
+            # Eager-load product -> uom
             joinedload(Transaction.transaction_lines)
             .joinedload(TransactionLine.package)
             .joinedload(Package.lot)
             .joinedload(Lot.product)
             .joinedload(Product.uom),
+            # Eager-load product -> department (separate branch from product)
+            joinedload(Transaction.transaction_lines)
+            .joinedload(TransactionLine.package)
+            .joinedload(Package.lot)
+            .joinedload(Lot.product)
+            .joinedload(Product.department),
         )
     )
+
+    # Apply filters at database level where possible
+    if user_filter:
+        q = q.filter(Transaction.user_id == int(user_filter))
+    if type_filter:
+        from app.models.enums import TxType
+        q = q.filter(Transaction.type == TxType(type_filter))
+    if status_filter:
+        from app.models.enums import TransactionStatus
+        q = q.filter(Transaction.status == TransactionStatus(status_filter))
+    if start_date:
+        from datetime import datetime
+        start_dt = datetime.fromisoformat(start_date + "T00:00:00")
+        q = q.filter(Transaction.created_at >= start_dt)
+    if end_date:
+        from datetime import datetime
+        end_dt = datetime.fromisoformat(end_date + "T23:59:59")
+        q = q.filter(Transaction.created_at <= end_dt)
 
     # Build Python list so that each *transaction* becomes one row.
     # We aggregate the quantity across all its lines and, for display
@@ -217,12 +250,23 @@ def index(
         utc_aware = tx.created_at.replace(tzinfo=timezone.utc)
         london_dt = utc_aware.astimezone(ZoneInfo("Europe/London"))
 
+        # Department name (safe fallback)
+        dept_name = "-"
+        dept_id = None
+        if lines:
+            try:
+                dept_obj = first_product.department
+                dept_name = getattr(dept_obj, "name", "-") if dept_obj else "-"
+                dept_id = getattr(dept_obj, "id", None) if dept_obj else None
+            except Exception:
+                dept_name = "-"
+
         rows.append(
             {
                 "id": tx.id,
                 "type": tx.type.value,
                 "created_at": london_dt,
-                "product": {"name": product_name},
+                "product": {"name": product_name, "department": {"name": dept_name, "id": dept_id}},
                 "lot": {"code": lot_code},
                 "user": {
                     "first_name": getattr(tx.user, "first_name", ""),
@@ -236,11 +280,33 @@ def index(
             }
         )
 
+    # Apply Python-based filters for product, department, and lot (since we aggregated)
+    filtered_rows = []
+    for r in rows:
+        # Product filter
+        if product_filter:
+            if product_filter.lower() not in r["product"]["name"].lower():
+                continue
+        # Department filter (match by department ID from dropdown)
+        if department_filter:
+            dept_id = r["product"]["department"].get("id")
+            # Skip if department doesn't match
+            if dept_id is None or str(dept_id) != department_filter:
+                continue
+        # Lot filter
+        if lot_filter:
+            if lot_filter.lower() not in r["lot"]["code"].lower():
+                continue
+        filtered_rows.append(r)
+    rows = filtered_rows
+
     # Sorting (performed in Python since we now have aggregated rows)
     def sort_key(r):
         match sort_field:
             case "product":
                 return r["product"]["name"].lower()
+            case "department":
+                return r["product"]["department"]["name"].lower()
             case "lot":
                 return r["lot"]["code"].lower()
             case "user":
@@ -262,12 +328,34 @@ def index(
         "limit": LIMIT,
     }
 
+    # Get all unique values for filter dropdowns
+    from app.services.users import list_users as list_users_service
+    from app.services.departments import list_departments as list_departments_service
+    from app.models.enums import TxType, TransactionStatus
+    
+    all_users = list_users_service(db)
+    all_departments = list_departments_service(db)
+    
     ctx = get_base_template_context(
         user,
         request=request,
         data=data,
         sort_field=sort_field,
         sort_dir=sort_dir,
+        # Filter options for dropdowns
+        all_users=all_users,
+        all_departments=all_departments,
+        tx_types=[t.value for t in TxType],
+        tx_statuses=[s.value for s in TransactionStatus],
+        # Current filter values
+        product_filter=product_filter or "",
+        department_filter=department_filter or "",
+        lot_filter=lot_filter or "",
+        user_filter=user_filter or "",
+        type_filter=type_filter or "",
+        status_filter=status_filter or "",
+        start_date=start_date or "",
+        end_date=end_date or "",
     )
 
     return templates.TemplateResponse(
@@ -356,6 +444,33 @@ def get_notifications(
             "message": " and ".join(msg_parts),
             "count": expired_total,
             "link": "/stock?filter=expired"
+        })
+    
+    # Warning: Low stock (at or below reorder threshold)
+    from app.models.product import Product
+    from app.services.inventory import get_stock_level_for_product
+    
+    low_stock_products = []
+    products = db.query(Product).filter(Product.reorder_threshold > 0).all()
+    for product in products:
+        stock_level = get_stock_level_for_product(product, db)
+        if stock_level <= product.reorder_threshold:
+            low_stock_products.append(product.name)
+    
+    if low_stock_products:
+        has_warning = True
+        count = len(low_stock_products)
+        # Show up to 3 product names
+        product_list = ", ".join(low_stock_products[:3])
+        if count > 3:
+            product_list += f" and {count - 3} more"
+        
+        notifications.append({
+            "type": "warning",
+            "title": "Low Stock",
+            "message": f"{count} product{'s' if count != 1 else ''} at or below reorder threshold: {product_list}",
+            "count": count,
+            "link": "/stock?filter=low"
         })
     
     # Warning: Expiring soon (next 7 days)

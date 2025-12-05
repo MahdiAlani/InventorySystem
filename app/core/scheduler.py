@@ -32,13 +32,13 @@ def start_scheduler() -> None:
 
     _scheduler = BackgroundScheduler()
 
-    # Schedule consolidated notifications once a day at 09:00
+    # Schedule consolidated notifications once a day
     assert _scheduler is not None
     _scheduler.add_job(
         _send_daily_notifications,
-        CronTrigger(hour=9, minute=0),
+        CronTrigger(hour=4, minute=0),
         id="daily_notifications",
-        name="Send daily inventory notifications at 09:00",
+        name="Send daily inventory notifications at 4:00",
     )
 
     _scheduler.start()

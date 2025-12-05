@@ -6,7 +6,7 @@ class ProductBase(BaseModel):
     """Base schema for Product with common attributes"""
     name:              str = Field(..., min_length=1)
     ref:               str = Field(..., min_length=1)
-    category_id:       int
+    category_id:       Optional[int] = None
     department_id:     Optional[int] = None
     supplier:          str = Field(..., min_length=1)
     reorder_threshold: int = 0
@@ -18,6 +18,7 @@ class ProductBase(BaseModel):
     product_stability: Optional[int] = None
     packages_only:     bool = False
     allow_expiration:  bool = True
+    per_unit_threshold: bool = False
 
 class ProductCreate(ProductBase):
     """Schema for creating a new product"""
@@ -40,6 +41,7 @@ class ProductUpdate(BaseModel):
     product_stability: Optional[int] = None
     packages_only:     Optional[bool] = None
     allow_expiration:  Optional[bool] = None
+    per_unit_threshold: Optional[bool] = None
 
 class ProductRead(ProductBase):
     """Schema for reading product data"""
