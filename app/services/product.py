@@ -37,10 +37,11 @@ def list_products(
 def create_product(data: ProductCreate, db: Session = Depends(get_db)):
     """Create a new product."""
 
-    # Check if the category exists
-    category = db.get(Category, data.category_id)
-    if not category:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
+    # Check if the category exists (if provided)
+    if data.category_id:
+        category = db.get(Category, data.category_id)
+        if not category:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
 
     # Check if the uom exists
     uom = db.get(UnitOfMeasure, data.uom_id)

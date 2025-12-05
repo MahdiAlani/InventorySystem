@@ -93,16 +93,20 @@
                 <tr>
                   <th class="px-4 py-3">Product</th>
                   <th class="px-4 py-3 text-right">Unopened</th>
+                  <th class="px-4 py-3 text-right">Total Units</th>
                   <th class="px-4 py-3 text-right">Threshold</th>
                   <th class="px-4 py-3 text-center w-12" aria-label="Expand"></th>
                 </tr>
               </thead>
               <tbody>
                 {% for prod in p.products %}
-                <tr id="product-{{ prod.id }}" class="border-t last:border-b" data-name="{{ prod.name | lower }}" data-low="{{ 1 if prod.unopened <= prod.reorder_threshold else 0 }}" data-expiring="{{ 1 if prod.expiring else 0 }}" data-expired="{{ 1 if prod.expired else 0 }}">
-                  <td class="px-4 py-2">{{ prod.name }} <span class="text-gray-500">({{ prod.ref }})</span></td>
-                  <td class="px-4 py-2 text-right {% if prod.unopened <= prod.reorder_threshold %}text-red-600 font-semibold{% endif %}">{{ prod.unopened }}</td>
-                  <td class="px-4 py-2 text-right">{{ prod.reorder_threshold }}</td>
+                <tr id="product-{{ prod.id }}" class="border-t last:border-b" data-name="{{ prod.name | lower }}" data-low="{{ 1 if prod.stock_level <= prod.reorder_threshold else 0 }}" data-expiring="{{ 1 if prod.expiring else 0 }}" data-expired="{{ 1 if prod.expired else 0 }}">
+                  <td class="px-4 py-2">{{ prod.name }} <span class="text-gray-500">({{ prod.ref }})</span>
+                    {% if prod.per_unit_threshold %}<span class="ml-1 text-xs text-blue-600" title="Using per-unit threshold">⚬</span>{% endif %}
+                  </td>
+                  <td class="px-4 py-2 text-right">{{ prod.unopened }}</td>
+                  <td class="px-4 py-2 text-right {% if prod.stock_level <= prod.reorder_threshold %}text-red-600 font-semibold{% endif %}">{{ prod.stock_level if prod.per_unit_threshold else '—' }}</td>
+                  <td class="px-4 py-2 text-right">{{ prod.reorder_threshold }}{% if prod.per_unit_threshold %} units{% endif %}</td>
                   <td class="px-4 py-2 text-center">
                     <button class="caret-toggle text-[#11485B] hover:text-[#0d3849]" aria-label="Toggle details" data-product-id="{{ prod.id }}">
                       <svg class="w-3 h-3 transform transition-transform duration-200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">

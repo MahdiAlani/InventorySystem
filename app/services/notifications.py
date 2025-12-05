@@ -163,38 +163,33 @@ def notify_daily_expiry_digest(db: Session) -> None:
 def notify_daily_low_stock(db: Session) -> None:
     """Send a single 09:00 digest per department listing products at/below threshold.
 
-    Uses unopened package count (full, unreserved) to compare against reorder_threshold.
+    Uses stock level calculation based on product's per_unit_threshold setting:
+    - If per_unit_threshold=True: compares total units against threshold
+    - If per_unit_threshold=False: compares package count against threshold
     """
+    from app.services.inventory import get_stock_level_for_product
+    
     products = db.query(Product).all()
 
-    # Compute unopened counts per product
-    unopened_by_product: dict[int, int] = {}
+    # Compute stock levels per product
+    stock_by_product: dict[int, int] = {}
     for product in products:
         if (product.reorder_threshold or 0) <= 0:
             continue
-        unopened_count: int = (
-            db.query(func.count(Package.id))
-            .join(Lot, Package.lot_id == Lot.id)
-            .filter(
-                Lot.product_id == product.id,
-                Package.status == PackageStatus.stock,
-                Package.reserved_by_id.is_(None),
-                Package.units_remaining == product.units_per_package,
-            )
-            .scalar()
-            or 0
-        )
-        if unopened_count <= (product.reorder_threshold or 0):
-            unopened_by_product[product.id] = unopened_count
+        
+        stock_level = get_stock_level_for_product(product, db)
+        
+        if stock_level <= (product.reorder_threshold or 0):
+            stock_by_product[product.id] = stock_level
 
-    if not unopened_by_product:
+    if not stock_by_product:
         return
 
     # Group per department
     from collections import defaultdict
     dept_products: dict[int | None, list[Product]] = defaultdict(list)
     for p in products:
-        if p.id in unopened_by_product:
+        if p.id in stock_by_product:
             dept_products[p.department_id].append(p)
 
     today = date.today().isoformat()
@@ -213,9 +208,10 @@ def notify_daily_low_stock(db: Session) -> None:
         lines.append(f"You have {len(prods)} product(s) at or below reorder threshold:\n")
         
         for p in sorted(prods, key=lambda x: x.name.lower()):
-            count = unopened_by_product.get(p.id, 0)
+            count = stock_by_product.get(p.id, 0)
+            unit_label = "units" if p.per_unit_threshold else "packages"
             lines.append(f"  - {p.name} (Ref: {p.ref})")
-            lines.append(f"    Stock: {count}, Threshold: {p.reorder_threshold}")
+            lines.append(f"    Stock: {count} {unit_label}, Threshold: {p.reorder_threshold} {unit_label}")
             lines.append("")
         
         subject = f"[Inventory] Low Stock Alert - {dept_name}"

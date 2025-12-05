@@ -447,28 +447,14 @@ def get_notifications(
         })
     
     # Warning: Low stock (at or below reorder threshold)
-    from sqlalchemy import func
-    from app.models.enums import PackageStatus
     from app.models.product import Product
-    from app.models.lot import Lot
-    from app.models.package import Package
+    from app.services.inventory import get_stock_level_for_product
     
     low_stock_products = []
     products = db.query(Product).filter(Product.reorder_threshold > 0).all()
     for product in products:
-        unopened_count = (
-            db.query(func.count(Package.id))
-            .join(Lot, Package.lot_id == Lot.id)
-            .filter(
-                Lot.product_id == product.id,
-                Package.status == PackageStatus.stock,
-                Package.reserved_by_id.is_(None),
-                Package.units_remaining == product.units_per_package,
-            )
-            .scalar()
-            or 0
-        )
-        if unopened_count <= product.reorder_threshold:
+        stock_level = get_stock_level_for_product(product, db)
+        if stock_level <= product.reorder_threshold:
             low_stock_products.append(product.name)
     
     if low_stock_products:

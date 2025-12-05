@@ -26,6 +26,63 @@ from app.models.user import User
 # Stock utilities
 # -------------------------------------------------
 
+def get_stock_level_for_product(product: Product, db: Session) -> int:
+    """Calculate stock level for a product based on its threshold type.
+    
+    If per_unit_threshold is True: returns total units across all unexpired packages (including partially used)
+    If per_unit_threshold is False: returns count of unexpired, unopened packages
+    
+    Args:
+        product: The product to calculate stock for
+        db: Database session
+        
+    Returns:
+        Stock level as either unit count or package count depending on product.per_unit_threshold
+    """
+    if product.per_unit_threshold:
+        # Count total units across ALL unexpired packages (including partially used)
+        from datetime import date
+        today = date.today()
+        
+        total_units = (
+            db.query(func.coalesce(func.sum(Package.units_remaining), 0))
+            .join(Lot, Package.lot_id == Lot.id)
+            .filter(
+                Lot.product_id == product.id,
+                Package.status == PackageStatus.stock,
+                Package.reserved_by_id.is_(None),
+                Package.units_remaining > 0,  # Any package with units remaining
+                or_(
+                    Package.expiration_date.is_(None),
+                    Package.expiration_date > today
+                )
+            )
+            .scalar()
+        ) or 0
+        return int(total_units)
+    else:
+        # Count unopened, unexpired packages
+        from datetime import date
+        today = date.today()
+        
+        package_count = (
+            db.query(func.count(Package.id))
+            .join(Lot, Package.lot_id == Lot.id)
+            .filter(
+                Lot.product_id == product.id,
+                Package.status == PackageStatus.stock,
+                Package.reserved_by_id.is_(None),
+                Package.units_remaining == product.units_per_package,
+                or_(
+                    Package.expiration_date.is_(None),
+                    Package.expiration_date > today
+                )
+            )
+            .scalar()
+        ) or 0
+        return int(package_count)
+
+
 def list_product_stock(db: Session) -> list[dict]:
     """Return per-product stock summary.
 
@@ -33,27 +90,17 @@ def list_product_stock(db: Session) -> list[dict]:
         id                 – product ID
         name               – product name
         ref                – product reference/SKU
-        unopened           – count of fully sealed packages in stock
+        stock_level        – current stock level (units or packages based on per_unit_threshold)
         units_per_package  – units contained in each package
         reorder_threshold  – configured threshold indicating low stock
+        per_unit_threshold – whether threshold is unit-based (True) or package-based (False)
     """
 
     rows: list[dict] = []
 
     products = db.query(Product).order_by(Product.name.asc()).all()
     for prod in products:
-        unopened_count: int = (
-            db.query(func.count(Package.id))
-            .join(Lot, Package.lot_id == Lot.id)
-            .filter(
-                Lot.product_id == prod.id,
-                Package.status == PackageStatus.stock,
-                Package.reserved_by_id.is_(None),
-                Package.units_remaining == prod.units_per_package,
-            )
-            .scalar()
-            or 0
-        )
+        stock_level = get_stock_level_for_product(prod, db)
 
         rows.append(
             {
@@ -62,7 +109,20 @@ def list_product_stock(db: Session) -> list[dict]:
                 "ref": prod.ref,
                 "units_per_package": prod.units_per_package,
                 "reorder_threshold": prod.reorder_threshold,
-                "unopened": unopened_count,
+                "stock_level": stock_level,
+                "per_unit_threshold": prod.per_unit_threshold,
+                # For backwards compatibility, also include unopened count
+                "unopened": stock_level if not prod.per_unit_threshold else (
+                    db.query(func.count(Package.id))
+                    .join(Lot, Package.lot_id == Lot.id)
+                    .filter(
+                        Lot.product_id == prod.id,
+                        Package.status == PackageStatus.stock,
+                        Package.reserved_by_id.is_(None),
+                        Package.units_remaining == prod.units_per_package,
+                    )
+                    .scalar() or 0
+                ),
             }
         )
 
@@ -75,7 +135,7 @@ def list_stock_by_category(db: Session) -> list[dict]:
     Returns list of dicts:
       - category_id
       - category_name
-      - products: list of { id, name, ref, unopened, reorder_threshold, expiring }
+      - products: list of { id, name, ref, stock_level, reorder_threshold, per_unit_threshold, expiring, expired }
       - category_product_count
     """
 
@@ -90,19 +150,8 @@ def list_stock_by_category(db: Session) -> list[dict]:
         prods = sorted(cat.products, key=lambda p: p.name.lower())
 
         for prod in prods:
-            # unopened fully sealed packages
-            unopened_count: int = (
-                db.query(func.count(Package.id))
-                .join(Lot, Package.lot_id == Lot.id)
-                .filter(
-                    Lot.product_id == prod.id,
-                    Package.status == PackageStatus.stock,
-                    Package.reserved_by_id.is_(None),
-                    Package.units_remaining == prod.units_per_package,
-                )
-                .scalar()
-                or 0
-            )
+            # Get stock level based on product's threshold type
+            stock_level = get_stock_level_for_product(prod, db)
 
             # Expiring soon: any in-stock package (with remaining units) has an expiration within 30 days (and in the future)
             # Expired: any in-stock package (with remaining units) has expiration_date <= today
@@ -136,7 +185,20 @@ def list_stock_by_category(db: Session) -> list[dict]:
                     "name": prod.name,
                     "ref": prod.ref,
                     "reorder_threshold": prod.reorder_threshold,
-                    "unopened": unopened_count,
+                    "stock_level": stock_level,
+                    "per_unit_threshold": prod.per_unit_threshold,
+                    # For backwards compatibility
+                    "unopened": stock_level if not prod.per_unit_threshold else (
+                        db.query(func.count(Package.id))
+                        .join(Lot, Package.lot_id == Lot.id)
+                        .filter(
+                            Lot.product_id == prod.id,
+                            Package.status == PackageStatus.stock,
+                            Package.reserved_by_id.is_(None),
+                            Package.units_remaining == prod.units_per_package,
+                        )
+                        .scalar() or 0
+                    ),
                     "expiring": soon,
                     "expired": expired_flag,
                 }
@@ -146,6 +208,74 @@ def list_stock_by_category(db: Session) -> list[dict]:
             {
                 "category_id": cat.id,
                 "category_name": cat.name,
+                "products": group_products,
+                "category_product_count": len(group_products),
+            }
+        )
+
+    # Add products without a category
+    uncategorized_products = db.query(Product).filter(Product.category_id.is_(None)).order_by(Product.name.asc()).all()
+    if uncategorized_products:
+        group_products: list[dict] = []
+        for prod in uncategorized_products:
+            # Get stock level based on product's threshold type
+            stock_level = get_stock_level_for_product(prod, db)
+
+            # Expiring soon: any in-stock package (with remaining units) has an expiration within 30 days (and in the future)
+            # Expired: any in-stock package (with remaining units) has expiration_date <= today
+            exp_q = (
+                db.query(Package.expiration_date)
+                .join(Lot, Package.lot_id == Lot.id)
+                .filter(
+                    Lot.product_id == prod.id,
+                    Package.status == PackageStatus.stock,
+                    Package.units_remaining > 0,
+                    Package.expiration_date.isnot(None),
+                )
+            )
+            dates = [d[0] for d in exp_q.all() if d[0] is not None]
+            today = date.today()
+            soon = False
+            expired_flag = False
+            if dates:
+                # Compute earliest future expiration
+                future_dates = [d for d in dates if d > today]
+                if future_dates:
+                    earliest_future = min(future_dates)
+                    delta = earliest_future - today
+                    soon = 0 < delta.days <= 30
+                # Any expired in-stock packages
+                expired_flag = any(d <= today for d in dates)
+
+            group_products.append(
+                {
+                    "id": prod.id,
+                    "name": prod.name,
+                    "ref": prod.ref,
+                    "reorder_threshold": prod.reorder_threshold,
+                    "stock_level": stock_level,
+                    "per_unit_threshold": prod.per_unit_threshold,
+                    # For backwards compatibility
+                    "unopened": stock_level if not prod.per_unit_threshold else (
+                        db.query(func.count(Package.id))
+                        .join(Lot, Package.lot_id == Lot.id)
+                        .filter(
+                            Lot.product_id == prod.id,
+                            Package.status == PackageStatus.stock,
+                            Package.reserved_by_id.is_(None),
+                            Package.units_remaining == prod.units_per_package,
+                        )
+                        .scalar() or 0
+                    ),
+                    "expiring": soon,
+                    "expired": expired_flag,
+                }
+            )
+
+        results.append(
+            {
+                "category_id": None,
+                "category_name": "Uncategorized",
                 "products": group_products,
                 "category_product_count": len(group_products),
             }

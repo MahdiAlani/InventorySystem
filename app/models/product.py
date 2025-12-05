@@ -9,7 +9,7 @@ class Product(Base, PKMixin, TimestampMixin):
 
     name:              Mapped[str]        = mapped_column(String(200), nullable=False)
     ref:               Mapped[str]        = mapped_column(String(100), nullable=False)
-    category_id:       Mapped[int]        = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True, nullable=False)
+    category_id:       Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"), index=True, nullable=True)
     department_id:     Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True, nullable=True)
     supplier:          Mapped[str]        = mapped_column(String(100), index=True, nullable=False)
     reorder_threshold: Mapped[int]        = mapped_column(Integer, nullable=False, default=0)
@@ -23,6 +23,8 @@ class Product(Base, PKMixin, TimestampMixin):
     packages_only:     Mapped[bool]       = mapped_column(Boolean, nullable=False, default=False)
     # If false, this product does not use/allow an expiration date
     allow_expiration:  Mapped[bool]       = mapped_column(Boolean, nullable=False, default=True)
+    # If true, threshold is based on total units across all packages; if false, based on package count
+    per_unit_threshold: Mapped[bool]      = mapped_column(Boolean, nullable=False, default=False)
     # Comma-separated list of email addresses to notify when lots for this product expire
     email_list:        Mapped[str | None] = mapped_column(Text, nullable=True)
 

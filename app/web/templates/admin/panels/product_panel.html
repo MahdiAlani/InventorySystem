@@ -17,6 +17,7 @@
         "uom_id": product.uom_id,
         "packages_only": product.packages_only,
   "allow_expiration": product.allow_expiration,
+        "per_unit_threshold": product.per_unit_threshold,
         "storage_temp": product.storage_temp,
         "reorder_threshold": product.reorder_threshold,
         "price": (product.price or 0),
@@ -38,8 +39,9 @@
           <input type="text" name="ref" value="{{ product.ref }}" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base" disabled>
         </div>
         <div>
-          <label class="block text-sm font-medium text-gray-700">Category</label>
+          <label class="block text-sm font-medium text-gray-700">Category (optional)</label>
           <select name="category_id" class="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 text-base">
+            <option value="">— None —</option>
             {% for c in categories %}
             <option value="{{ c.id }}" {% if c.id == product.category_id %}selected{% endif %}>{{ c.name }}</option>
             {% endfor %}
@@ -72,6 +74,10 @@
         <div class="flex items-center gap-2">
           <input id="allow_expiration_{{ product.id }}" type="checkbox" name="allow_expiration" value="true" class="rounded border-gray-300" {% if product.allow_expiration %}checked{% endif %}>
           <label for="allow_expiration_{{ product.id }}" class="text-sm font-medium text-gray-700">Product has an expiration date</label>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="per_unit_threshold_{{ product.id }}" type="checkbox" name="per_unit_threshold" value="true" class="rounded border-gray-300" {% if product.per_unit_threshold %}checked{% endif %}>
+          <label for="per_unit_threshold_{{ product.id }}" class="text-sm font-medium text-gray-700">Per unit threshold (count units instead of packages)</label>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700">Storage Condition</label>

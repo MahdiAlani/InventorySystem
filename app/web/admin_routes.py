@@ -1310,7 +1310,7 @@ def product_create(
     units_per_package: int = Form(...),
     reorder_threshold: int = Form(...),
     supplier: str = Form(...),
-    category_id: int = Form(...),
+    category_id: Optional[str] = Form(None),
     uom_id: int = Form(...),
     department_id: Optional[str] = Form(None),
     storage_temp: str = Form(...),
@@ -1318,12 +1318,13 @@ def product_create(
     price: float = Form(0),
     packages_only: str | None = Form(None),
     allow_expiration: str | None = Form(None),
+    per_unit_threshold: str | None = Form(None),
     product_stability: str | None = Form(None),
 ):
     """Create a new product."""
 
     dept_id = int(department_id) if department_id else None
-
+    cat_id = int(category_id) if category_id else None
 
     try:
         # Optional stability days (blank => None)
@@ -1339,7 +1340,7 @@ def product_create(
             units_per_package=units_per_package,
             reorder_threshold=reorder_threshold,
             supplier=supplier,
-            category_id=category_id,
+            category_id=cat_id,
             uom_id=uom_id,
             department_id=dept_id,
             storage_temp=storage_temp,
@@ -1347,6 +1348,7 @@ def product_create(
             price=price,
             packages_only=bool(packages_only),
             allow_expiration=bool(allow_expiration),
+            per_unit_threshold=bool(per_unit_threshold),
             product_stability=stability_val,
         )
         create_product_service(payload, db)
@@ -1403,6 +1405,7 @@ def product_update(
     product_stability: str | None = Form(None),
     packages_only: str | None = Form(None),
     allow_expiration: str | None = Form(None),
+    per_unit_threshold: str | None = Form(None),
     department_id: Optional[str] = Form(None),
 ):
     """Update product."""
@@ -1431,6 +1434,7 @@ def product_update(
             (product.product_stability or None) != (new_product_stability or None) or
             (product.packages_only or False) != bool(packages_only) or
             (product.allow_expiration or False) != bool(allow_expiration) or
+            (product.per_unit_threshold or False) != bool(per_unit_threshold) or
             product.department_id != dept_id
         )
 
@@ -1450,6 +1454,7 @@ def product_update(
             product_stability=new_product_stability,
             packages_only=bool(packages_only),
             allow_expiration=bool(allow_expiration),
+            per_unit_threshold=bool(per_unit_threshold),
             department_id=dept_id,
         )
         update_product_service(product_id, update_data, db)
