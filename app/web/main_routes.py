@@ -591,19 +591,20 @@ def stock_page(
                 "lot_code": lot.serial,
                 "barcode": pkg.barcode,
                 "units_in_use": 0,
-                "expiration": stability_expires,
+                "stability_expiry": stability_expires,
+                "package_expiry": pkg.expiration_date,
                 "location": pkg.storage_location.name if pkg.storage_location else "",
             }
             grouped[key] = entry
         else:
             # keep the earliest stability expiry across contributing lines
-            entry["expiration"] = min(entry["expiration"], stability_expires)
+            entry["stability_expiry"] = min(entry["stability_expiry"], stability_expires)
         entry["units_in_use"] += units_taken
 
     # Build rows with status chips
     in_use_packages: list[dict] = []
     for entry in grouped.values():
-        exp_date = entry["expiration"]
+        exp_date = entry["stability_expiry"]
         days_left = (exp_date - today).days if exp_date else 9999
         if exp_date and days_left < 0:
             status = "Expired"
@@ -617,8 +618,8 @@ def stock_page(
             "barcode": entry["barcode"],
             "lot_code": entry["lot_code"],
             "units_in_use": entry["units_in_use"],
-            "expiration": entry["expiration"].isoformat() if entry["expiration"] else "",
-            "location": entry["location"],
+            "stability_expiry": entry["stability_expiry"].isoformat() if entry["stability_expiry"] else "",
+            "package_expiry": entry["package_expiry"].isoformat() if entry["package_expiry"] else "",
             "status": status,
         })
 

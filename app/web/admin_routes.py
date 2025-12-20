@@ -1397,7 +1397,7 @@ def product_update(
     supplier: str = Form(...),
     units_per_package: int = Form(...),
     reorder_threshold: int = Form(...),
-    category_id: int = Form(...),
+    category_id: str = Form(...),
     uom_id: int = Form(...),
     storage_temp: str = Form(...),
     description: str | None = Form(None),
@@ -1409,7 +1409,8 @@ def product_update(
     department_id: Optional[str] = Form(None),
 ):
     """Update product."""
-    dept_id = int(department_id) if department_id else None
+    cat_id = int(category_id) if category_id and category_id.strip() else None
+    dept_id = int(department_id) if department_id and department_id.strip() else None
     try:
         # Load current to detect no-op
         product = get_product_service(product_id, db)
@@ -1423,7 +1424,7 @@ def product_update(
 
         changed = (
             product.name != name or
-            product.category_id != category_id or
+            product.category_id != cat_id or
             product.reorder_threshold != reorder_threshold or
             product.uom_id != uom_id or
             product.storage_temp != storage_temp or
@@ -1443,7 +1444,7 @@ def product_update(
 
         update_data = ProductUpdate(
             name=name,
-            category_id=category_id,
+            category_id=cat_id,
             reorder_threshold=reorder_threshold,
             uom_id=uom_id,
             storage_temp=storage_temp,

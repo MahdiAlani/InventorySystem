@@ -35,7 +35,7 @@ class ProductUpdate(BaseModel):
     reorder_threshold: Optional[int] = None
     units_per_package: Optional[int] = None
     uom_id:            Optional[int] = None
-    storage_temp:      Optional[str] = Field(None, min_length=1)
+    storage_temp:      Optional[str] = None
     description:       Optional[str] = None
     price:             Optional[float] = None
     product_stability: Optional[int] = None
