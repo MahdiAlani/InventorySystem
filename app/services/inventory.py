@@ -821,7 +821,8 @@ def apply_scan_to_checkout(db: Session, user: User, req: CheckoutScanRequest) ->
         raise ValueError("Package not in stock")
     if pkg.units_remaining <= 0:
         raise ValueError("No units remaining in package")
-    if getattr(product, "allow_expiration", True) and pkg.expiration_date is not None and pkg.expiration_date <= today:
+    # Check if package is expired - regardless of product's allow_expiration setting
+    if pkg.expiration_date is not None and pkg.expiration_date <= today:
         raise ValueError("Package is expired and cannot be checked out")
     if pkg.reserved_by_id and pkg.reserved_by_id != user.id:
         raise ValueError("Package is reserved by another user")

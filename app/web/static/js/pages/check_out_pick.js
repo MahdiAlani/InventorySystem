@@ -3,6 +3,12 @@
   const table = document.getElementById('packages-table');
   const scanInput = document.getElementById('scan-input');
   const confirmBtn = document.getElementById('confirm-btn');
+  
+  console.log('Script loaded. Elements found:', {
+    table: !!table,
+    scanInput: !!scanInput, 
+    confirmBtn: !!confirmBtn
+  });
 
   function updateBtnState() {
     if (confirmBtn.disabled) {
@@ -11,12 +17,6 @@
       confirmBtn.classList.remove('opacity-50', 'cursor-not-allowed');
     }
   }
-
-  // Initial state
-  updateBtnState();
-  // Ensure Confirm reflects current rows on initial load (resume case)
-  try { checkAllScanned(); } catch {}
-  // No units input: allocation will be derived as min(package units, remaining required)
 
   // Map barcode -> row element
   const rows = {};
@@ -27,11 +27,41 @@
   });
 
   function checkAllScanned() {
-    // Enable confirm only when there are no flexible rows left to fulfill
-    const pendingFlexible = table.querySelector('tbody tr[data-flexible="1"]');
-    confirmBtn.disabled = !!pendingFlexible;
+    // Enable confirm only when ALL rows are scanned (no flexible rows AND no unscanned concrete rows)
+    const allRows = table.querySelectorAll('tbody tr');
+    
+    console.log('checkAllScanned called, rows found:', allRows.length);
+    
+    // If there are no rows at all, keep button disabled (shouldn't happen but safety check)
+    if (allRows.length === 0) {
+      console.log('No rows found, disabling button');
+      confirmBtn.disabled = true;
+      updateBtnState();
+      return;
+    }
+    
+    let hasUnscanned = false;
+    
+    allRows.forEach(row => {
+      // If it's flexible (needs to be fulfilled) OR if it's concrete but not scanned
+      const isFlexible = row.dataset.flexible === '1';
+      const isScanned = row.classList.contains('scanned');
+      
+      console.log('Row check - flexible:', isFlexible, 'scanned:', isScanned);
+      
+      if (isFlexible || !isScanned) {
+        hasUnscanned = true;
+      }
+    });
+    
+    console.log('hasUnscanned:', hasUnscanned, 'setting disabled to:', hasUnscanned);
+    confirmBtn.disabled = hasUnscanned;
     updateBtnState();
   }
+
+  // Initial state - check after rows are mapped
+  console.log('Calling checkAllScanned on page load');
+  checkAllScanned();
 
   function deriveProductIdForRow(row) {
     const pid = row && row.dataset ? parseInt(row.dataset.productId || row.dataset.productid || '0', 10) : 0;
