@@ -564,14 +564,27 @@ def finalize_checkout(
                 )
 
     # Go through the transaction lines and deduct the units from the packages
+    # Track original units for validation
+    original_units = {}
     for line in tx.transaction_lines:
         pkg = line.package
+        original_units[pkg.id] = pkg.units_remaining
+        
         if getattr(pkg.lot.product, "packages_only", False):
             # For packages-only, the line quantity_change is recorded as 1 per package
             # so consume the whole package
             pkg.units_remaining = 0
         else:
             pkg.units_remaining -= line.quantity_change
+        
+        # Validate immediately after decrement
+        if pkg.units_remaining < 0:
+            db.rollback()
+            raise ValueError(
+                f"Package {pkg.barcode} would have negative units "
+                f"({pkg.units_remaining}). Original: {original_units[pkg.id]}, "
+                f"Deduct: {line.quantity_change}"
+            )
 
         # Clear reservation
         pkg.reserved_by_id = None
@@ -584,6 +597,23 @@ def finalize_checkout(
 
     db.commit()
     db.refresh(tx)
+    
+    # Post-commit verification: ensure all packages were updated correctly
+    import logging
+    logger = logging.getLogger(__name__)
+    for line in tx.transaction_lines:
+        db.refresh(line.package)
+        expected = original_units[line.package.id] - line.quantity_change
+        if getattr(line.package.lot.product, "packages_only", False):
+            expected = 0
+        
+        if line.package.units_remaining != expected:
+            logger.error(
+                f"INTEGRITY ERROR in TX #{tx.id}: Package {line.package.barcode} "
+                f"has {line.package.units_remaining} units but should have {expected}. "
+                f"Original: {original_units[line.package.id]}, Deducted: {line.quantity_change}"
+            )
+            # This is a critical error that should trigger alerts
 
     return tx
 
