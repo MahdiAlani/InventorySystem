@@ -19,8 +19,16 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    pass
+    # Make category_id nullable in products table
+    with op.batch_alter_table('products', schema=None) as batch_op:
+        batch_op.alter_column('category_id',
+                              existing_type=sa.INTEGER(),
+                              nullable=True)
 
 
 def downgrade() -> None:
-    pass
+    # Revert category_id to NOT NULL
+    with op.batch_alter_table('products', schema=None) as batch_op:
+        batch_op.alter_column('category_id',
+                              existing_type=sa.INTEGER(),
+                              nullable=False)
