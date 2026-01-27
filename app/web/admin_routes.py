@@ -763,48 +763,10 @@ def transaction_revert(
 ):
     """Revert a transaction and remove it completely."""
     try:
-        # Revert effects but keep a record: mark status as 'reverted' and clear lines
-        from app.models.transaction import Transaction
-        from app.models.transaction_line import TransactionLine
-        from app.models.enums import TransactionStatus
-        tx = db.get(Transaction, transaction_id)
-        if not tx:
-            raise HTTPException(status_code=404, detail="Transaction not found")
-
-        # Apply business revert (inventory reversal) then keep the transaction and its lines
-        # so history remains intact. We reverse inventory effects only.
-        if tx.type == TxType.check_in:
-            # Check-in: reverse effect by voiding packages from stock but keep lines for history
-            from app.models.enums import PackageStatus
-            for line in tx.transaction_lines:
-                pkg = line.package
-                # If this package has subsequent activity, we can't safely revert
-                other_lines = [l for l in pkg.transaction_lines if l.transaction_id != tx.id]
-                if other_lines:
-                    raise HTTPException(status_code=400, detail=f"Cannot revert: package {pkg.barcode} has subsequent activity")
-                pkg.units_remaining = 0
-                pkg.status = PackageStatus.expired
-                pkg.reserved_by_id = None
-                pkg.reserved_at = None
-        elif tx.type == TxType.check_out:
-            # Check-out: restore units and clear reservations; keep lines
-            for line in tx.transaction_lines:
-                pkg = line.package
-                pkg.units_remaining += line.quantity_change
-                pkg.reserved_by_id = None
-                pkg.reserved_at = None
-        else:
-            # Adjust: invert the quantity change; keep lines
-            for line in tx.transaction_lines:
-                pkg = line.package
-                pkg.units_remaining -= line.quantity_change
-
-        # Mark transaction as reverted and save
-        tx.status = TransactionStatus.reverted
-        db.add(tx)
-        db.commit()
-        db.refresh(tx)
+        revert_transaction_service(transaction_id, db)
         return toast_response("Transaction reverted successfully!", redirect="/")
+    except HTTPException as e:
+        return toast_response(f"Error reverting transaction: {e.detail}", success=False, status_code=e.status_code)
     except Exception as e:
         return toast_response(f"Error reverting transaction: {str(e)}", success=False, status_code=400)
 

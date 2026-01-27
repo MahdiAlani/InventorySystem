@@ -6,7 +6,7 @@ from datetime import date
 from app.db.sqlite import get_db
 from app.models.transaction import Transaction
 from app.schemas.transaction import TransactionCreate, TransactionUpdate
-from app.models.enums import TxType
+from app.models.enums import TransactionStatus, TxType
 from app.models.user import User
 from app.models.transaction_line import TransactionLine
 from app.schemas.transaction_line import TransactionLineCreate, TransactionLineRead
@@ -99,6 +99,13 @@ def revert_transaction(transaction_id: int, db: Session = Depends(get_db)):
     if not tx:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
 
+    # Only completed transactions can be reverted (except check_in has special handling)
+    if tx.type != TxType.check_in and tx.status != TransactionStatus.completed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot revert: only completed transactions can be reverted",
+        )
+
     if tx.type == TxType.check_in:
         # Ensure packages referenced by this tx have no other lines
         affected_lot_ids: set[int] = set()
@@ -133,8 +140,8 @@ def revert_transaction(transaction_id: int, db: Session = Depends(get_db)):
 
         db.commit()
         return {"ok": True, "reverted": True}
-
-    if tx.type == TxType.check_out:
+    
+    elif tx.type == TxType.check_out:
         for line in tx.transaction_lines:
             pkg: Package = line.package
             pkg.units_remaining += line.quantity_change
@@ -144,13 +151,14 @@ def revert_transaction(transaction_id: int, db: Session = Depends(get_db)):
         db.commit()
         return {"ok": True, "reverted": True}
 
-    # Adjust: invert the quantity change
-    for line in tx.transaction_lines:
-        pkg: Package = line.package
-        pkg.units_remaining -= line.quantity_change
-    db.delete(tx)
-    db.commit()
-    return {"ok": True, "reverted": True}
+    else:
+        # invert the quantity change
+        for line in tx.transaction_lines:
+            pkg: Package = line.package
+            pkg.units_remaining -= line.quantity_change
+        db.delete(tx)
+        db.commit()
+        return {"ok": True, "reverted": True}
 
 def create_transaction_line(data: TransactionLineCreate, db: Session = Depends(get_db)):
     """Create a new transaction line."""
