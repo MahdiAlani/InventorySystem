@@ -280,32 +280,44 @@ def index(
             }
         )
 
-    # Apply Python-based filters for product, department, and lot (since we aggregated)
+    # Apply Python-based filters for product, department, and lot
     filtered_rows = []
     for r in rows:
         # Product filter
         if product_filter:
-            if product_filter.lower() not in r["product"]["name"].lower():
-                continue
+            # Check aggregated product name
+            if product_filter.lower() in r["product"]["name"].lower():
+                pass  # Found in aggregated field
+            else:
+                # For "Multiple" product transactions, check individual lines
+                found_in_lines = any(
+                    product_filter.lower() in line["product_name"].lower()
+                    for line in r.get("lines", [])
+                )
+                if not found_in_lines:
+                    continue
+        
         # Department filter (match by department ID from dropdown)
         if department_filter:
             dept_id = r["product"]["department"].get("id")
             # Skip if department doesn't match
             if dept_id is None or str(dept_id) != department_filter:
                 continue
+        
         # Lot filter - check both aggregated lot and individual lines
         if lot_filter:
             # Check aggregated lot field
             if lot_filter.lower() in r["lot"]["code"].lower():
-                filtered_rows.append(r)
-                continue
-            # For "Multiple" lot transactions, check individual lines
-            found_in_lines = any(
-                lot_filter.lower() in line["lot_code"].lower()
-                for line in r.get("lines", [])
-            )
-            if not found_in_lines:
-                continue
+                pass  # Found in aggregated field
+            else:
+                # For "Multiple" lot transactions, check individual lines
+                found_in_lines = any(
+                    lot_filter.lower() in line["lot_code"].lower()
+                    for line in r.get("lines", [])
+                )
+                if not found_in_lines:
+                    continue
+        
         filtered_rows.append(r)
     rows = filtered_rows
 

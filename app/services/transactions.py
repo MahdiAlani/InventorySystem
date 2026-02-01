@@ -121,10 +121,6 @@ def revert_transaction(transaction_id: int, db: Session = Depends(get_db)):
             packages_to_delete.append(pkg)
             affected_lot_ids.add(pkg.lot_id)
 
-        # Important: delete the transaction FIRST so its lines are removed
-        # (avoids SQLAlchemy trying to NULL-out transaction_lines.package_id
-        # when we delete packages). The Transaction → TransactionLine
-        # relationship has delete-orphan cascade.
         db.delete(tx)
         db.flush()
 
