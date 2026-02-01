@@ -38,8 +38,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Lab Inventory System",
-    description="API for managing laboratory inventory",
+    title="Inventory System",
+    description="API for managing inventory",
     lifespan=lifespan,
 )
 
