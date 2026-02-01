@@ -293,9 +293,18 @@ def index(
             # Skip if department doesn't match
             if dept_id is None or str(dept_id) != department_filter:
                 continue
-        # Lot filter
+        # Lot filter - check both aggregated lot and individual lines
         if lot_filter:
-            if lot_filter.lower() not in r["lot"]["code"].lower():
+            # Check aggregated lot field
+            if lot_filter.lower() in r["lot"]["code"].lower():
+                filtered_rows.append(r)
+                continue
+            # For "Multiple" lot transactions, check individual lines
+            found_in_lines = any(
+                lot_filter.lower() in line["lot_code"].lower()
+                for line in r.get("lines", [])
+            )
+            if not found_in_lines:
                 continue
         filtered_rows.append(r)
     rows = filtered_rows
