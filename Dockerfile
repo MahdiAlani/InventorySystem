@@ -33,6 +33,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy your application code
 COPY app/    ./app
 COPY scripts/ ./scripts
+COPY alembic.ini .
+COPY alembic/ ./alembic
 
 # Bring in the prebuilt static assets
 COPY --from=assets /build/app/web/static ./app/app/web/static
