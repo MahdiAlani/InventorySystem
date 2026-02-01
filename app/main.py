@@ -8,12 +8,24 @@ from app.core.security import get_current_user
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from app.middleware.auth_guard import AuthGuard
+from app.middleware.logging import RequestLoggingMiddleware
 from app.core.toast import toast_response
 from fastapi import HTTPException
+import logging
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Configure API logging
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        handlers=[
+            logging.FileHandler('api.log'),
+            logging.StreamHandler()
+        ]
+    )
+    
     init_db()  # sync
 
     # Run one-off checks then start background scheduler
@@ -39,6 +51,7 @@ app.mount(
 )
 
 app.add_middleware(AuthGuard)
+app.add_middleware(RequestLoggingMiddleware)
 
 # Add public routes (no auth required) – mounted at root to match API tests
 for router in public_routers:
