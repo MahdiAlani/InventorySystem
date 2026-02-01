@@ -165,6 +165,66 @@ def test_nonexp_packages_only_scan_allocation_flow(client, db, seed_test_data):
     assert pkgs[2].units_remaining == 1  # untouched package in packages_only mode
 
 
+def test_partial_checkout_does_not_deduct_from_placeholder(client, db, seed_test_data):
+    """
+    BUG TEST: When user only partially scans items for a non-expiring product,
+    finalize should NOT deduct units from the unscanned placeholder package.
+    
+    Steps:
+    1. Request 15 units (creates placeholder line on Package A for 15 units)
+    2. Scan Package B for 7 units (creates concrete line for B, reduces placeholder to 8)
+    3. Finalize without scanning the remaining 8 units
+    
+    Expected: Only Package B should have 7 units deducted
+    Bug: Both Package B (7 units) AND Package A (8 units from placeholder) get deducted
+    """
+    prod = _create_product(db, seed_test_data, name="PartialTest", allow_expiration=False, packages_only=False, units_per_package=10)
+    location_id = seed_test_data["location_id"]
+
+    # Create two packages with 10 units each
+    _checkin(client, prod.id, location_id, "PT1", 2, None)
+
+    lot = db.query(Lot).filter_by(product_id=prod.id, serial="PT1").one()
+    pkgs = db.query(Package).filter_by(lot_id=lot.id).order_by(Package.seq).all()
+    
+    # Record initial state
+    pkg_a_initial = pkgs[0].units_remaining  # 10
+    pkg_b_initial = pkgs[1].units_remaining  # 10
+
+    # Start checkout requesting 15 units (more than one package)
+    checkout_id = _start_checkout(client, prod.id, qty=15)
+
+    # Only scan 7 units from Package B (not the full 15 requested)
+    r = client.post("/inventory/checkout/scan", json={
+        "checkout_id": checkout_id,
+        "product_id": prod.id,
+        "barcode": pkgs[1].barcode,
+        "requested_units": 7,
+    })
+    assert r.status_code == 200
+
+    # Finalize the checkout even though we only scanned 7 out of 15 units
+    fin = client.post("/inventory/checkout/confirm", json={"checkout_id": checkout_id})
+    assert fin.status_code == 200
+
+    # Refresh packages to see actual state
+    db.refresh(pkgs[0])
+    db.refresh(pkgs[1])
+
+    # EXPECTED BEHAVIOR:
+    # - Package A (placeholder): should still have 10 units (no deduction)
+    # - Package B (scanned): should have 3 units (10 - 7)
+    
+    # BUG BEHAVIOR:
+    # - Package A gets 8 units deducted from placeholder
+    # - Package B gets 7 units deducted from scan
+    
+    assert pkgs[0].units_remaining == pkg_a_initial, \
+        f"Package A (placeholder) should not be deducted! Expected {pkg_a_initial}, got {pkgs[0].units_remaining}"
+    assert pkgs[1].units_remaining == pkg_b_initial - 7, \
+        f"Package B should have 7 units deducted. Expected {pkg_b_initial - 7}, got {pkgs[1].units_remaining}"
+
+
 def test_scan_wrong_product_rejected(client, db, seed_test_data):
     """
     How it should work (guardrails):

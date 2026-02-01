@@ -138,20 +138,30 @@ def revert_transaction(transaction_id: int, db: Session = Depends(get_db)):
         return {"ok": True, "reverted": True}
     
     elif tx.type == TxType.check_out:
+        from datetime import datetime, timezone
         for line in tx.transaction_lines:
             pkg: Package = line.package
             pkg.units_remaining += line.quantity_change
             pkg.reserved_by_id = None
             pkg.reserved_at = None
+            # Track revert in package history
+            pkg.last_modified_at = datetime.now(timezone.utc)
+            pkg.last_modified_by_tx_id = tx.id
+            pkg.last_modified_reason = f"revert checkout: restored {line.quantity_change} units"
         db.delete(tx)
         db.commit()
         return {"ok": True, "reverted": True}
 
     else:
         # invert the quantity change
+        from datetime import datetime, timezone
         for line in tx.transaction_lines:
             pkg: Package = line.package
             pkg.units_remaining -= line.quantity_change
+            # Track revert in package history
+            pkg.last_modified_at = datetime.now(timezone.utc)
+            pkg.last_modified_by_tx_id = tx.id
+            pkg.last_modified_reason = f"revert transaction: adjusted by {-line.quantity_change} units"
         db.delete(tx)
         db.commit()
         return {"ok": True, "reverted": True}

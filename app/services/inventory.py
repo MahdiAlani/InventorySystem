@@ -388,6 +388,9 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
         # Spawn new Package rows & barcodes (all share same expiry, may be None)
         for cur_seq in range(seq, seq + line.quantity):
             barcode = f"{lot.product_id}-{lot.serial}-{cur_seq:02}"
+            
+            # Set tracking fields on package creation
+            from datetime import datetime, timezone
             pkg = Package(
                 barcode=barcode,
                 seq=cur_seq,
@@ -398,6 +401,9 @@ def receive_batch(db: Session, user, payload: CheckInBatch) -> Transaction:
                 temp_on_arrival=line.temp_on_arrival,
                 expiration_date=line.expiration_date,
                 received_by_id=user.id,  # Set to current user automatically
+                last_modified_at=datetime.now(timezone.utc),
+                last_modified_by_tx_id=batch.id,
+                last_modified_reason=f"check-in: created with {units_per_pkg} units",
             )
             db.add(pkg)
             
@@ -592,13 +598,31 @@ def finalize_checkout(
         # Clear reservation
         pkg.reserved_by_id = None
         pkg.reserved_at = None
+        
+        # Set tracking fields for debugging
+        from datetime import datetime, timezone
+        pkg.last_modified_at = datetime.now(timezone.utc)
+        pkg.last_modified_by_tx_id = tx.id
+        pkg.last_modified_reason = f"checkout: deducted {line.quantity_change} units"
+    
+    # Flush all package changes to database immediately
+    # This ensures changes are written before we update transaction status
+    db.flush()
 
     # Update the transaction status to completed now that mutations succeeded
     tx.status = TransactionStatus.completed
+    
+    # Flush status change as well
+    db.flush()
 
-    # Reorder alerts are handled by the daily 09:00 digest; no immediate emails here
-
+    # Commit all changes atomically
     db.commit()
+    
+    # CRITICAL: expire_all() clears the session cache to prevent refresh() from
+    # loading stale relationship data that would overwrite our package updates
+    db.expire_all()
+    
+    # Now safely refresh only the transaction object
     db.refresh(tx)
     
     # Post-commit verification: ensure all packages were updated correctly

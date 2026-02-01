@@ -87,6 +87,7 @@ def clear_stability_entry(
     pkg_ids = list({ln.package_id for ln in lines})
     if pkg_ids:
         pkgs = db.query(Package).filter(Package.id.in_(pkg_ids)).all()
+        from datetime import datetime, timezone as _tz
         for pkg in pkgs:
             if pkg.status != PackageStatus.stock:
                 continue
@@ -98,6 +99,9 @@ def clear_stability_entry(
                 pkg.status = PackageStatus.expired
                 pkg.reserved_by_id = None
                 pkg.reserved_at = None
+                pkg.last_modified_at = datetime.now(_tz.utc)
+                pkg.last_modified_by_tx_id = None
+                pkg.last_modified_reason = "stability clearing: disposed package"
                 db.add(pkg)
     db.commit()
 
@@ -1108,10 +1112,20 @@ def update_stock_package_row(
     if not pkg:
         return HTMLResponse("Package not found", status_code=404)
 
+    from datetime import datetime, timezone as _tz
+    changes = []
     if units_remaining is not None:
+        old_units = pkg.units_remaining
         pkg.units_remaining = max(0, units_remaining)
+        changes.append(f"units {old_units}->{units_remaining}")
     if storage_location_id is not None:
         pkg.storage_location_id = storage_location_id
+        changes.append(f"location changed")
+    
+    if changes:
+        pkg.last_modified_at = datetime.now(_tz.utc)
+        pkg.last_modified_by_tx_id = None
+        pkg.last_modified_reason = f"manual update: {', '.join(changes)}"
 
     db.commit()
     db.refresh(pkg)
@@ -1173,10 +1187,14 @@ def dispose_package(
         return HTMLResponse("Package not in stock", status_code=400)
 
     # Set units to 0 and mark as expired (disposed)
+    from datetime import datetime, timezone as _tz
     pkg.units_remaining = 0
     pkg.status = PackageStatus.expired
     pkg.reserved_by_id = None
     pkg.reserved_at = None
+    pkg.last_modified_at = datetime.now(_tz.utc)
+    pkg.last_modified_by_tx_id = None
+    pkg.last_modified_reason = "manual disposal: removed from stock"
     db.commit()
 
     # Return empty content to remove the row and trigger refresh

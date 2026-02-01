@@ -30,6 +30,10 @@ class Package(Base, PKMixin, TimestampMixin):
     reserved_by_id:     Mapped[int | None]     = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     reserved_at:        Mapped[datetime | None]= mapped_column(DateTime(timezone=True))
     received_by_id:     Mapped[int | None]     = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    
+    last_modified_at:   Mapped[datetime | None]= mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_modified_by_tx_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"), nullable=True, index=True)
+    last_modified_reason: Mapped[str | None]   = mapped_column(String(200), nullable=True)
 
     __table_args__ = (
         CheckConstraint("units_remaining >= 0", name="package_units_nonneg"),
@@ -42,6 +46,7 @@ class Package(Base, PKMixin, TimestampMixin):
     received_by       = relationship("User", foreign_keys=[received_by_id])
     storage_location  = relationship("StorageLocation", back_populates="packages")
     transaction_lines = relationship("TransactionLine", back_populates="package")
+    last_modified_by_tx = relationship("Transaction", foreign_keys=[last_modified_by_tx_id])
     
     def __repr__(self) -> str:
         return f"<Package {self.barcode} (Lot {self.lot_id} Seq {self.seq})>"
