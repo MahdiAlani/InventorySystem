@@ -4,16 +4,16 @@ A web-based inventory management system for laboratory environments. Track produ
 
 ## Screenshots
 
-![Dashboard](screenshots/Lab Sys 1.png)
+![Dashboard](screenshots/Lab%20Sys%201.png)
 *Dashboard with inventory overview and alerts*
 
-![Stock Page](screenshots/Lab Sys 2.png)
+![Stock Page](screenshots/Lab%20Sys%202.png)
 *Stock management page*
 
-![Check Out](screenshots/Lab Sys 3.png)
+![Check Out](screenshots/Lab%20Sys%203.png)
 *Check out interface*
 
-![Check In](screenshots/Lab Sys 4.png)
+![Check In](screenshots/Lab%20Sys%204.png)
 *Check in interface*
 
 ## Features
