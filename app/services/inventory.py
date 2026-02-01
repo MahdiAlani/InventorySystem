@@ -551,6 +551,9 @@ def finalize_checkout(
     if tx.user_id != user.id:
         raise ValueError("Checkout belongs to a different user")
     
+    # This prevents the bug where package changes don't persist due to detached objects
+    db.expire_all()
+    
     # Safety: prevent finalization if any package is expired for products that use expiration
     from datetime import date as _date
     today = _date.today()
